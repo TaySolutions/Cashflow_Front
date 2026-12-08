@@ -1,6 +1,6 @@
 import MinusRoundIcon from "@rsuite/icons/MinusRound";
 import moment from "moment";
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import ReactExport from "react-data-export";
 import { useRecoilState, useRecoilValue } from "recoil";
 import { Button, DatePicker, Input, SelectPicker, Tag } from "rsuite";
@@ -12,23 +12,26 @@ import { CCAsAtom } from "../../Atoms/cca.atom";
 import { exportAddAtom } from "../../Atoms/exportAdd.atom";
 import { userAtom } from "../../Atoms/user.atom";
 import ExportAdd from "../../Components/Common/ExportAdd";
-import Filter from "../../Components/Common/Filter";
 import Grid from "../../Components/Grid";
 import Responsive from "../../Components/Responsive";
 import ResumeCard from "../../Components/ResumeCard";
 import {
   AuthorizationStatus,
+  TypePaiment,
   dateTypes,
   serviceTypes,
 } from "../../Constants/types";
 import format_number from "../../Helpers/number_formatter";
-import { TransactionModel } from "../../Models/transactionModel";
-import AddEdit from "./AddEdit.component";
 import { multiDataSet } from "./excel_data";
 import { multiDataSetSage } from "./sage.data.excel";
 import { OperationTypeAtom } from "../../Atoms/operationTypes.atom";
 import { checkoutsAtom } from "../../Atoms/checkouts.atom";
-import TemplateHtml1 from "./template.html";
+import { showReceipt } from "../../Helpers/showReceipt";
+import AddEditTransaction from "./AddEdit.component";
+import TransactionModel from "../../Models/transactionModel";
+import { Notification, toaster } from "rsuite";
+import Translation from "../../translation/translation";
+import { showReport } from "../../Helpers/showReportDay";
 
 export default function Transactions(props) {
   const ExcelFile = ReactExport.ExcelFile;
@@ -44,7 +47,10 @@ export default function Transactions(props) {
   const [loadingAuth, setloadingAuth] = useState(0);
   const [loadingSAge, setloadingSAge] = useState(false);
   const [clients, setclients] = useState([]);
+  const [clientsB2C, setClientB2C] = useState([]);
   const user = useRecoilValue(userAtom);
+  const [referrersData, setReferrersData] = useState([]);
+
   const [filterModel, setfilterModel] = useState({
     q: "",
     page: 1,
@@ -54,6 +60,22 @@ export default function Transactions(props) {
     representativeId: 0,
     checkoutId: 0,
     date: null,
+    dateType: 0,
+    status: 0,
+    seasonId: 0,
+    operationTypeId: 0,
+    type: 0,
+  });
+
+  const [intialFilterModel, setIntialFilterModel] = useState({
+    q: "",
+    page: 1,
+    take: 1000,
+    service: 0,
+    clientId: 0,
+    representativeId: 0,
+    checkoutId: 0,
+    date: new Date(moment(Date.now()).format("yyyy-MM-DD")),
     dateType: 0,
     status: 0,
     seasonId: 0,
@@ -70,7 +92,6 @@ export default function Transactions(props) {
   // --- add edit model ---
   const [error, setError] = useState("");
   const [model, setmodel] = useState(new TransactionModel());
-
   // ATOMS
   const [state, setstate] = useRecoilState(exportAddAtom);
   const ccas = useRecoilValue(CCAsAtom);
@@ -85,18 +106,20 @@ export default function Transactions(props) {
     fetchforExcel(true);
   };
   // API CALLS
-  const fetchClients = (q) => {
-    if (typeof q == "undefined" || q.length > 2) {
-      APi.createAPIEndpoint(APi.ENDPOINTS.Client, { q }, "/autocomplete")
-        .customGet()
-        .then((res) => setclients(res.data));
-    }
-  };
+
+  useEffect(() => {
+    APi.createAPIEndpoint(APi.ENDPOINTS.Client, {}, "/autocomplete")
+      .customGet()
+      .then((res) => {
+        setclients(res.data);
+      });
+  }, []);
 
   const fetch = (_take) => {
     setstate((prev) => {
       return { ...prev, loading: true };
     });
+
     APi.createAPIEndpoint(APi.ENDPOINTS.Transaction, {
       ...filterModel,
       checkoutId: props.checkoutId ? props.checkoutId : filterModel.checkoutId,
@@ -167,17 +190,11 @@ export default function Transactions(props) {
         settotalCredit(res.data.totalCredit);
         settotalDebit(res.data.totalDebit);
         if (filterModel.checkoutId || props.checkoutId) {
-          let sp = checkouts.find(
-            (c) => c.id == filterModel.checkoutId || c.id == props.checkoutId
-          ).beginBalance;
-
+          let sp = res.data.balance;
           setdataExcel(
             [
               {
-                debit: checkouts.find(
-                  (c) =>
-                    c.id == filterModel.checkoutId || c.id == props.checkoutId
-                ).beginBalance,
+                debit: res.data.balance,
                 credit: 0,
                 representative: "-",
                 designation: "R.N",
@@ -216,13 +233,13 @@ export default function Transactions(props) {
   const save = () => {
     if (!state.loading) {
       let msg = "";
-      // validate(model, [{ checkoutId: "Caisse" }]);
       if (msg) setError(msg);
       else {
         setstate((prev) => {
           return { ...prev, loading: true };
         });
         if (model.id) {
+
           APi.createAPIEndpoint(APi.ENDPOINTS.Transaction)
             .update(model.id, {
               ...model,
@@ -243,14 +260,30 @@ export default function Transactions(props) {
                 timer: 1500,
               });
             })
-            .catch((e) => {
-              setError(e.Message);
+            .catch((error) => {
+              setError(error.Message);
               setstate((prev) => {
                 return { ...prev, loading: false };
               });
+              toaster.push(
+                <Notification
+                  type="error"
+                  header={Translation.errorHeader}
+                  closable
+                >
+                  {error?.response?.data?.title ||
+                    error?.response?.data?.message ||
+                    Translation.error}
+                </Notification>,
+                { placement: "topEnd" }
+              );
             });
         } else {
+          if(credit){
+            model.authorizationStatus=2
+          }
           APi.createAPIEndpoint(APi.ENDPOINTS.Transaction)
+
             .create({
               ...model,
               debit: Number(model.debit),
@@ -261,6 +294,7 @@ export default function Transactions(props) {
             })
             .then((res) => {
               fetch();
+              fetchClientB2C();
               reset();
               Swal.fire({
                 position: "top-end",
@@ -273,17 +307,29 @@ export default function Transactions(props) {
                 return { ...prev, open: false, loading: false };
               });
             })
-            .catch((e) => {
-              setError(e.Message);
-
+            .catch((error) => {
+              setError(error.Message);
               setstate((prev) => {
                 return { ...prev, loading: false };
               });
+              toaster.push(
+                <Notification
+                  type="error"
+                  header={Translation.errorHeader}
+                  closable
+                >
+                  {error?.response?.data?.title ||
+                    error?.response?.data?.message ||
+                    Translation.error}
+                </Notification>,
+                { placement: "topEnd" }
+              );
             });
         }
       }
     }
   };
+
   const handleOpen = () => {
     setcredit(true);
     setstate((prev) => {
@@ -305,7 +351,7 @@ export default function Transactions(props) {
     }
   };
 
-  const getBYId = (id) => {
+  const getById = (id) => {
     setError("");
     APi.createAPIEndpoint(APi.ENDPOINTS.Transaction)
       .fetchById(id)
@@ -313,19 +359,67 @@ export default function Transactions(props) {
         let m = {
           ...res.data,
         };
+        m.users =
+          m.paidFor?.map((user) => ({
+            clientId: user.clientId,
+            fullName: user.fullName,
+            passportNumber: user.passportNumber,
+            phone: user.phone,
+            email: user.email,
+            checkoutId: user.checkoutId,
+          })) || [];
+
         setmodel(m);
-        if (m.credit) setcredit(true);
-        else setcredit(false);
+        setcredit(!!m.credit);
         if (res.data.client) {
           setclients([res.data.client]);
         }
       });
   };
+
+  const fetchClientB2C = () => {
+    APi.createAPIEndpoint(APi.ENDPOINTS.Transaction + "/GetAllInfoB2C")
+      .fetchAll()
+      .then((res) => {
+        setClientB2C(res.data);
+      })
+      .catch((error) => {
+        console.log(error, "error");
+      });
+  };
+
+  useEffect(() => {
+    fetchClientB2C();
+  }, []);
+
+  const fetchReferrers = useCallback(() => {
+    APi.createAPIEndpoint(APi.ENDPOINTS.Transaction + "/GetAllReferrer", {})
+      .customGet()
+      .then((res) => {
+        setReferrersData(res.data);
+      });
+  }, []);
+
+  useEffect(() => {
+    fetchReferrers();
+  }, [fetchReferrers]);
+
+  const handlePrint = (id) => {
+    setError("");
+    APi.createAPIEndpoint(APi.ENDPOINTS.Transaction)
+      .fetchById(id)
+      .then((res) => {
+        let m = {
+          ...res.data,
+        };
+        showReceipt(m, operationTypes, clientsB2C, clients, referrersData);
+      });
+  };
+
   // LIFE CYCLES
   useEffect(() => {
     fetch();
-    console.log(props.type);
-  }, [filterModel.page, filterModel.take, props.checkoutId]);
+  }, [filterModel, props]);
   // Grid Config
   const columns = [
     {
@@ -432,15 +526,32 @@ export default function Transactions(props) {
       ),
     },
     {
-      value: "representative",
-      name: "Représentant",
-      render: (v) => (
-        <span style={{ color: "#223" }}>{v ? v.toUpperCase() : "-"}</span>
+      value: "infosB2C",
+      value2: "client",
+      name: "Client",
+      render: (v, v2) => (
+        <b style={{ color: "#4c67c2" }}>
+          {v ? v.fullName.toUpperCase() : v2 ? v2.name.toUpperCase() : "-"}
+        </b>
       ),
     },
     {
+      value: "representative",
+      name: "Représentant",
+      render: (v) => {
+        return (
+          <div
+            style={{ maxWidth: "160px", overflow: "auto", fontSize: "13px" }}
+          >
+            {v ? v.toUpperCase() : "-"}
+          </div>
+        );
+      },
+    },
+
+    {
       value: "operationTypeId",
-      name: "type",
+      name: "Type",
       render: (v) =>
         v ? (
           <b
@@ -480,42 +591,41 @@ export default function Transactions(props) {
       ),
     },
     {
-      value: "ref",
-      name: "Référence",
-
-      render: (v) => <span>{v}</span>,
+      value: "paiment",
+      name: "Paiment",
+      render: (v) => {
+        let value;
+        let color = "";
+        if (v === null || v === undefined) {
+          value = "-";
+        } else {
+          value = TypePaiment?.find((el) => el.value == v).label;
+          color = v === 0 ? "yellow" : v === 1 ? "blue" : "teal";
+        }
+        return <Tag color={color}>{value}</Tag>;
+      },
     },
     {
       value: "designation",
-      name: "designation",
+      name: "Designation",
       render: (v) => {
         return (
           <div
-            style={{ maxWidth: "260px", overflow: "auto", fontSize: "13px" }}
+            style={{ maxWidth: "240px", overflow: "auto", fontSize: "13px" }}
           >
-            {v}
+            {v ? v.toUpperCase() : "-"}
           </div>
         );
       },
     },
-    {
-      value: "id",
-      name: "-",
-      render: (id) => <TemplateHtml1 data={data.find((el) => el.id == id)} />,
-    },
+
     {
       value: "checkout",
       name: "Caisse",
-      render: (v) => <b style={{ color: "#4c67c2" }}>{v ? v.name : "-"}</b>,
+      render: (v) => (
+        <b style={{ color: "#4c67c2" }}>{v ? v.name.toUpperCase() : "-"}</b>
+      ),
     },
-
-    // {
-    //   value: "client",
-    //   name: "Client B2B",
-    //   render: (v) => <a>{v ? v.name.toUpperCase() : "-"}</a>,
-    // },
-
-    //------------
 
     {
       value: "service",
@@ -529,12 +639,16 @@ export default function Transactions(props) {
                 : v == 2
                 ? "green"
                 : v == 3
-                ? "violet"
+                ? "red"
                 : v == 4
                 ? "black"
                 : v == 5
                 ? "orange"
-                : "yellow"
+                : v == 6
+                ? "violet"
+                : v == 7
+                ? "yellow"
+                : "teal"
             }
           >
             {serviceTypes.find((el) => el.value == v)
@@ -546,243 +660,273 @@ export default function Transactions(props) {
         ),
     },
   ];
-  const correct = (id) => {
-    if (!loadingCorrection) {
-      setloadingCorrection(true);
 
-      APi.createAPIEndpoint(
-        ENDPOINTS.Transaction +
-          "/Correction/" +
-          id +
-          "/" +
-          moment(new Date()).format("yyyy-MM-DD")
-      )
-        .update2()
+  const correct = (model) => {
+  const today = moment();
+  const createdDate = moment(model.createdDate);
+
+  if (!createdDate.isSame(today, "day")) {
+    toaster.push(
+      <Notification
+        type="error"
+        header={Translation.errorHeader}
+        closable
+      >
+     { Translation.transactionError}
+      </Notification>,
+      { placement: "topEnd" }
+    );
+    return;
+  }
+
+  if (!loadingCorrection) {
+    setloadingCorrection(true);
+
+    APi.createAPIEndpoint(
+      ENDPOINTS.Transaction +
+        "/Correction/" +
+        model.id +
+        "/" +
+        today.format("YYYY-MM-DD")
+    )
+      .update2()
+      .then(() => {
+        setstate((prev) => ({ ...prev, open: false }));
+        fetch();
+        setloadingCorrection(false);
+      })
+      .catch((error) => {
+        toaster.push(
+          <Notification
+            type="error"
+            header={Translation.errorHeader}
+            closable
+          >
+            {error?.response?.data?.title ||
+              error?.response?.data?.message ||
+              Translation.error}
+          </Notification>,
+          { placement: "topEnd" }
+        );
+        setloadingCorrection(false);
+      });
+  }
+};
+
+
+  const handleDateTypeSelection = (dateType) => {
+    let today = new Date(moment(Date.now()).format("yyyy-MM-DD"));
+
+    setfilterModel((prev) => {
+      return {
+        ...prev,
+        dateType,
+        date:
+          dateType == 7 || dateType == 1
+            ? today
+            : dateType == 2
+            ? moment(moment(Date.now()).add(-1, "d")).format("yyyy-MM-DD")
+            : null,
+        dateFrom:
+          dateType == 6
+            ? today
+            : dateType == 3
+            ? moment().startOf("month").format("yyyy-MM-DD")
+            : dateType == 4
+            ? moment(Date.now())
+                .subtract(1, "months")
+                .startOf("month")
+                .format("yyyy-MM-DD")
+            : dateType == 5
+            ? moment().startOf("year").format("yyyy-MM-DD")
+            : null,
+        dateTo:
+          dateType == 6
+            ? new Date(
+                moment(moment(Date.now()).add(1, "d")).format("yyyy-MM-DD")
+              )
+            : dateType == 3
+            ? today
+            : dateType == 4
+            ? moment(Date.now())
+                .subtract(1, "months")
+                .endOf("month")
+                .format("yyyy-MM-DD")
+            : dateType == 5
+            ? moment(Date.now()).format("yyyy-MM-DD")
+            : null,
+      };
+    });
+  };
+
+  const handlePrintReport = () => {
+    if (!props.checkoutId && !filterModel.checkoutId) {
+      toaster.push(
+        <Notification type="error" header={Translation.errorHeader} closable>
+          Sélectionner la caisse
+        </Notification>,
+        { placement: "topEnd" }
+      );
+      return;
+    } else {
+      APi.createAPIEndpoint(APi.ENDPOINTS.Transaction, {
+        ...intialFilterModel,
+        checkoutId: props.checkoutId
+          ? props.checkoutId
+          : filterModel.checkoutId,
+      })
+        .fetchAll()
         .then((res) => {
-          setstate((prev) => {
-            return { ...prev, open: false };
-          });
-          fetch();
-          setloadingCorrection(false);
+          showReport(res.data.data);
         })
-        .catch((e) => setloadingCorrection(false));
+        .catch((e) => {});
     }
   };
 
   return (
     <div>
-      <Filter search={() => fetch()}>
-        <Responsive m={6} l={2} xl={2} className="p-5">
-          <label>Recherche: </label>
-
+      <Responsive m={12} l={12} xl={12} className="p-5">
+        <label>Recherche: </label>
+        <Input
+          placeholder="recherche"
+          onChange={(q) => {
+            setfilterModel((prev) => {
+              return { ...prev, q };
+            });
+          }}
+        />
+      </Responsive>
+      <Responsive m={6} l={2} xl={2} className="p-5">
+        <label>Dates: </label>
+        <SelectPicker
+          data={dateTypes}
+          block
+          noSearch
+          value={filterModel.dateType}
+          onSelect={(dateType) => handleDateTypeSelection(dateType)}
+        />
+      </Responsive>
+      {filterModel.dateType == 7 && (
+        <Responsive m={6} l={2.6} xl={2.6} className="p-5">
+          <label>Date: </label>
           <Input
-            placeholder="recherche"
-            onChange={(q) => {
+            type="date"
+            value={filterModel.date}
+            onChange={(date) => {
               setfilterModel((prev) => {
-                return { ...prev, q };
+                return { ...prev, date };
               });
             }}
           />
         </Responsive>
-
-        <Responsive m={6} l={2} xl={2} className="p-5">
-          <label>Dates: </label>
-          <SelectPicker
-            data={dateTypes}
-            block
-            noSearch
-            value={filterModel.dateType}
-            onSelect={(dateType) => {
-              let today = new Date(moment(Date.now()).format("yyyy-MM-DD"));
-
-              setfilterModel((prev) => {
-                return {
-                  ...prev,
-                  dateType,
-                  date:
-                    dateType == 7 || dateType == 1
-                      ? today
-                      : dateType == 2
-                      ? moment(moment(Date.now()).add(-1, "d")).format(
-                          "yyyy-MM-DD"
-                        )
-                      : null,
-                  dateFrom:
-                    dateType == 6
-                      ? today
-                      : dateType == 3
-                      ? moment().startOf("month").format("yyyy-MM-DD")
-                      : dateType == 4
-                      ? moment(Date.now())
-                          .subtract(1, "months")
-                          .startOf("month")
-                          .format("yyyy-MM-DD")
-                      : dateType == 5
-                      ? moment().startOf("year").format("yyyy-MM-DD")
-                      : null,
-                  dateTo:
-                    dateType == 6
-                      ? new Date(
-                          moment(moment(Date.now()).add(1, "d")).format(
-                            "yyyy-MM-DD"
-                          )
-                        )
-                      : dateType == 3
-                      ? today
-                      : dateType == 4
-                      ? moment(Date.now())
-                          .subtract(1, "months")
-                          .endOf("month")
-                          .format("yyyy-MM-DD")
-                      : null,
-                };
-              });
-            }}
-          />
+      )}
+      {filterModel.dateType == 6 && (
+        <Responsive m={6} l={3.6} xl={3.6} className="p-5">
+          <label>Plage du temps: </label>
+          <div>
+            <Responsive m={6} l={6} xl={6} className="px-5">
+              <DatePicker
+                style={{ display: "block" }}
+                format="dd/MM/yyyy"
+                onChange={(dateFrom) => {
+                  setfilterModel((prev) => {
+                    return {
+                      ...prev,
+                      dateFrom,
+                    };
+                  });
+                }}
+              />
+            </Responsive>
+            <Responsive m={6} l={6} xl={6} className="px-5">
+              <DatePicker
+                style={{ display: "block" }}
+                // pattern="\d{2}-\d{2}-\d{4}"
+                //   value={model.dateTo ? new Date(model.dateTo) : ""}
+                format="dd/MM/yyyy"
+                onChange={(dateTo) => {
+                  setfilterModel((prev) => {
+                    return {
+                      ...prev,
+                      dateTo,
+                    };
+                  });
+                }}
+              />
+            </Responsive>
+          </div>
         </Responsive>
-        {filterModel.dateType == 7 && (
-          <Responsive m={6} l={2.6} xl={2.6} className="p-5">
-            <label>Date: </label>
-            <Input
-              type="date"
-              value={filterModel.date}
-              onChange={(date) => {
-                setfilterModel((prev) => {
-                  return { ...prev, date };
-                });
-              }}
-            />
-          </Responsive>
-        )}
-        {filterModel.dateType == 6 && (
-          <Responsive m={6} l={3.6} xl={3.6} className="p-5">
-            <label>Plage du temps: </label>
-            <div>
-              <Responsive m={6} l={6} xl={6} className="px-5">
-                <DatePicker
-                  style={{ display: "block" }}
-                  // pattern="\d{2}-\d{2}-\d{4}"
-                  // value={model.dateFrom ? new Date(model.dateFrom) : ""}
-                  format="dd/MM/yyyy"
-                  onChange={(dateFrom) => {
-                    setfilterModel((prev) => {
-                      return {
-                        ...prev,
-                        dateFrom,
-                      };
-                    });
-                  }}
-                />
-              </Responsive>
-              <Responsive m={6} l={6} xl={6} className="px-5">
-                <DatePicker
-                  style={{ display: "block" }}
-                  // pattern="\d{2}-\d{2}-\d{4}"
-                  //   value={model.dateTo ? new Date(model.dateTo) : ""}
-                  format="dd/MM/yyyy"
-                  onChange={(dateTo) => {
-                    setfilterModel((prev) => {
-                      return {
-                        ...prev,
-                        dateTo,
-                      };
-                    });
-                  }}
-                />
-              </Responsive>
-            </div>
-          </Responsive>
-        )}
-        {/* <Responsive m={6} l={2.4} xl={2.4} className="p-5">
-          <label>Client: </label>
+      )}
+      {user && !props.checkoutId ? (
+        <Responsive m={6} l={2.4} xl={2.4} className="p-5">
+          <label>Caisse: </label>
           <SelectPicker
-            onSearch={(q) => fetchClients(q)}
             data={[{ label: "Tout", value: 0 }].concat(
-              clients.map((c) => {
-                return { label: c.name, value: c.id };
+              checkouts.map((el) => {
+                return { value: el.id, label: el.name.toUpperCase() };
               })
             )}
             block
             noSearch
-            value={filterModel.clientId}
-            onSelect={(clientId) => {
+            value={filterModel.checkoutId}
+            onSelect={(checkoutId) => {
               setfilterModel((prev) => {
-                return { ...prev, clientId };
-              });
-            }}
-          />
-        </Responsive> */}
-        {user && !props.checkoutId ? (
-          <Responsive m={6} l={2.4} xl={2.4} className="p-5">
-            <label>Caisse: </label>
-            <SelectPicker
-              data={[{ label: "Tout", value: 0 }].concat(
-                checkouts.map((el) => {
-                  return { value: el.id, label: el.name };
-                })
-              )}
-              block
-              noSearch
-              value={filterModel.checkoutId}
-              onSelect={(checkoutId) => {
-                setfilterModel((prev) => {
-                  return { ...prev, checkoutId };
-                });
-              }}
-            />
-          </Responsive>
-        ) : (
-          ""
-        )}
-        <Responsive m={6} l={2.4} xl={2.4} className="p-5">
-          <label>Type d'operation:</label>
-          <SelectPicker
-            data={[{ label: "Tout", value: 0 }].concat(
-              operationTypes.map((c) => {
-                return { label: c.designation, value: c.id };
-              })
-            )}
-            block
-            noSearch
-            value={model.operationTypeId}
-            onSelect={(operationTypeId) => {
-              setfilterModel((prev) => {
-                return { ...prev, operationTypeId };
+                return { ...prev, checkoutId };
               });
             }}
           />
         </Responsive>
-        <Responsive m={6} l={2.4} xl={2.4} className="p-5">
-          <label>Autorisation: </label>
-          <SelectPicker
-            searchable={false}
-            data={AuthorizationStatus}
-            block
-            noSearch
-            value={filterModel.status}
-            onSelect={(status) => {
-              setfilterModel((prev) => {
-                return { ...prev, status };
-              });
-            }}
-          />
-        </Responsive>
-        <Responsive m={6} l={2.4} xl={2.4} className="p-5">
-          <label>Service: </label>
-          <SelectPicker
-            searchable={false}
-            data={[{ label: "Tout", value: 0 }].concat(serviceTypes)}
-            block
-            noSearch
-            value={filterModel.service}
-            onSelect={(service) => {
-              setfilterModel((prev) => {
-                return { ...prev, service };
-              });
-            }}
-          />
-        </Responsive>
-      </Filter>
+      ) : (
+        ""
+      )}
+      <Responsive m={6} l={2.4} xl={2.4} className="p-5">
+        <label>Type d'operation:</label>
+        <SelectPicker
+          data={[{ label: "Tout", value: 0 }].concat(
+            operationTypes.map((c) => {
+              return { label: c.designation, value: c.id };
+            })
+          )}
+          block
+          noSearch
+          value={model.operationTypeId}
+          onSelect={(operationTypeId) => {
+            setfilterModel((prev) => {
+              return { ...prev, operationTypeId };
+            });
+          }}
+        />
+      </Responsive>
+      <Responsive m={6} l={2.4} xl={2.4} className="p-5">
+        <label>Autorisation: </label>
+        <SelectPicker
+          searchable={false}
+          data={AuthorizationStatus}
+          block
+          noSearch
+          value={filterModel.status}
+          onSelect={(status) => {
+            setfilterModel((prev) => {
+              return { ...prev, status };
+            });
+          }}
+        />
+      </Responsive>
+      <Responsive m={6} l={2.4} xl={2.4} className="p-5">
+        <label>Service: </label>
+        <SelectPicker
+          searchable={false}
+          data={[{ label: "Tout", value: 0 }].concat(serviceTypes)}
+          block
+          noSearch
+          value={filterModel.service}
+          onSelect={(service) => {
+            setfilterModel((prev) => {
+              return { ...prev, service };
+            });
+          }}
+        />
+      </Responsive>
       <ExportAdd
         noAdd={!props.checkoutId}
         actionExcel={() => {
@@ -809,6 +953,17 @@ export default function Transactions(props) {
               color="violet"
             >
               Sage
+            </Button>
+            <Button
+              loading={loadingSAge}
+              style={{ margin: "0 2px" }}
+              onClick={() => {
+                handlePrintReport();
+              }}
+              appearance="primary"
+              color="white"
+            >
+              Rapport
             </Button>
           </span>
         }
@@ -837,16 +992,16 @@ export default function Transactions(props) {
         noModify={model.id}
         ActionOnClose={reset}
         AddComponent={
-          <AddEdit
+          <AddEditTransaction
             correct={correct}
             credit={credit}
             clients={clients}
             checkouts={checkouts}
-            fetchClients={fetchClients}
             error={error}
             model={model}
             _setmodel={setmodel}
             loadingCorrection={loadingCorrection}
+            isExpense={props.isExpense}
           />
         }
       />{" "}
@@ -873,19 +1028,21 @@ export default function Transactions(props) {
             color="229,57,53"
           />
         </Responsive>
+
         <Responsive className="p-10" m={6} l={3} xl={3}>
           <ResumeCard text="Balance" color="60,16,83" amount={balance} />
         </Responsive>
       </div>
       <Grid
         editAction={(id) => {
-          getBYId(id);
+          getById(id);
 
           setstate((prev) => {
             return { ...prev, open: true };
           });
         }}
-        // deleteAction={deleteAction}
+        printAction={(id) => handlePrint(id)}
+        //  deleteAction={deleteAction}
         actionKey="id"
         noAdvancedActions // for custom advanced actions
         actions={[]}

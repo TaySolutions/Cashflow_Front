@@ -22,17 +22,40 @@ export const multiDataSet = (data, totalDebit, totalCredit, beginBalance) => {
             },
             width: { wpx: 80 },
           }, //char width
-
+          {
+            value: "-",
+            width: { wpx: 60 },
+            style: {
+              font: { sz: "13", color: { rgb: "673ab7" } },
+              alignment: { horizontal: "center" },
+            },
+          },
           {
             value: "-",
             style: {
               font: { sz: "13", color: { rgb: "673ab7" } },
               alignment: { horizontal: "center" },
             },
-            width: { wpx: 100 },
+            width: { wpx: 120 },
           }, //pixels width
           {
-            value: totalDebit ? totalDebit + beginBalance : 0,
+            value: "-",
+            style: {
+              font: { sz: "13", color: { rgb: "673ab7" } },
+              alignment: { horizontal: "center" },
+            },
+            width: { wpx: 130 },
+          },
+          {
+            value: "-",
+            style: {
+              font: { sz: "13", color: { rgb: "673ab7" } },
+              alignment: { horizontal: "center" },
+            },
+            width: { wpx: 120 },
+          },
+          {
+            value: totalDebit || 0,
             style: {
               font: { sz: "13", color: { rgb: "673ab7" } },
               alignment: { horizontal: "center" },
@@ -49,7 +72,7 @@ export const multiDataSet = (data, totalDebit, totalCredit, beginBalance) => {
           },
           //pixels width
           {
-            value: totalDebit - totalCredit + beginBalance,
+            value: totalDebit - totalCredit,
             style: {
               font: { sz: "13", color: { rgb: "673ab7" } },
               alignment: { horizontal: "center" },
@@ -59,18 +82,31 @@ export const multiDataSet = (data, totalDebit, totalCredit, beginBalance) => {
           {
             value: "-",
             style: {
-              font: { sz: "13", color: { rgb: "673ab7" } },
               alignment: { horizontal: "center" },
             },
-            width: { wpx: 150 },
+            width: { wpx: 120 },
           },
           {
             value: "-",
             style: {
               alignment: { horizontal: "center" },
             },
-            width: { wpx: 300 },
-          }, //pixels width
+            width: { wpx: 120 },
+          },
+          {
+            value: "-",
+            style: {
+              alignment: { horizontal: "center" },
+            },
+            width: { wpx: 140 },
+          },
+          {
+            value: "-",
+            style: {
+              alignment: { horizontal: "center" },
+            },
+            width: { wpx: 120 },
+          },
         ],
       ],
     },
@@ -96,14 +132,42 @@ export const multiDataSet = (data, totalDebit, totalCredit, beginBalance) => {
         }, //char width
 
         {
-          title: "Bénéficiaire",
+          title: "Client",
           style: {
             fill: { fgColor: { rgb: "673ab7" } },
             font: { sz: "13", color: { rgb: "ffffff" } },
             alignment: { horizontal: "center" },
           },
-          width: { wpx: 100 },
-        }, //pixels width
+          width: { wpx: 120 },
+        },
+        {
+          title: "Numéro de passeport",
+          style: {
+            fill: { fgColor: { rgb: "673ab7" } },
+            font: { sz: "13", color: { rgb: "ffffff" } },
+            alignment: { horizontal: "center" },
+          },
+          width: { wpx: 140 },
+        },
+
+        {
+          title: "Representative",
+          style: {
+            fill: { fgColor: { rgb: "673ab7" } },
+            font: { sz: "13", color: { rgb: "ffffff" } },
+            alignment: { horizontal: "center" },
+          },
+          width: { wpx: 120 },
+        },
+        {
+          title: "Vol",
+          style: {
+            fill: { fgColor: { rgb: "673ab7" } },
+            font: { sz: "13", color: { rgb: "ffffff" } },
+            alignment: { horizontal: "center" },
+          },
+          width: { wpx: 140 },
+        },
         {
           title: "Recettes",
           style: {
@@ -131,16 +195,35 @@ export const multiDataSet = (data, totalDebit, totalCredit, beginBalance) => {
           },
           width: { wpx: 100 },
         },
-        //pixels width
+
         {
-          title: "Référence",
+          title: "Type",
           style: {
             fill: { fgColor: { rgb: "673ab7" } },
             font: { sz: "13", color: { rgb: "ffffff" } },
             alignment: { horizontal: "center" },
           },
-          width: { wpx: 150 },
-        }, //char width
+          width: { wpx: 140 },
+        },
+        {
+          title: "Service",
+          style: {
+            fill: { fgColor: { rgb: "673ab7" } },
+            font: { sz: "13", color: { rgb: "ffffff" } },
+            alignment: { horizontal: "center" },
+          },
+          width: { wpx: 100 },
+        },
+        {
+          title: "Caisse",
+          style: {
+            fill: { fgColor: { rgb: "673ab7" } },
+            font: { sz: "13", color: { rgb: "ffffff" } },
+            alignment: { horizontal: "center" },
+          },
+          width: { wpx: 140 },
+        },
+        //pixels width
         {
           title: "Observation",
           style: {
@@ -148,7 +231,7 @@ export const multiDataSet = (data, totalDebit, totalCredit, beginBalance) => {
             font: { sz: "13", color: { rgb: "ffffff" } },
             alignment: { horizontal: "center" },
           },
-          width: { wpx: 300 },
+          width: { wpx: 120 },
         }, //pixels width
       ],
       data: data.map((item) => {
@@ -168,15 +251,38 @@ export const multiDataSet = (data, totalDebit, totalCredit, beginBalance) => {
               alignment: { horizontal: "center" },
             },
           },
-
+          {
+            value: item?.infosB2C
+              ? item?.infosB2C?.fullName
+              : item?.client
+              ? item?.client?.name
+              : "-",
+            style: {
+              fill: { fgColor: { rgb: "fcedbc" } },
+              alignment: { horizontal: "left" },
+            },
+          },
+          {
+            value: item?.infosB2C?.passportNumber || "-",
+            style: {
+              fill: { fgColor: { rgb: "fcedbc" } },
+              alignment: { horizontal: "left" },
+            },
+          },
           {
             value: item.representative ? item.representative : "-",
             style: {
               fill: { fgColor: { rgb: "fcedbc" } },
-              alignment: { horizontal: "center" },
+              alignment: { horizontal: "left" },
             },
           },
-
+          {
+            value: item.disponibilityName || "-",
+            style: {
+              fill: { fgColor: { rgb: "fcedbc" } },
+              alignment: { horizontal: "left" },
+            },
+          },
           {
             value: item.debit,
             style: {
@@ -200,11 +306,36 @@ export const multiDataSet = (data, totalDebit, totalCredit, beginBalance) => {
               alignment: { horizontal: "center" },
             },
           },
+
           {
-            value: item.ref || "-",
+            value: item?.operationType?.designation || "-",
             style: {
-              font: { sz: "14", color: { rgb: "5a2c3e" } },
-              alignment: { horizontal: "center" },
+              font: {
+                sz: "14",
+                color: { rgb: "111111" },
+              },
+              alignment: { horizontal: "left" },
+            },
+          },
+          {
+            value: item?.serviceName?.toUpperCase() || "-",
+            style: {
+              font: {
+                sz: "14",
+                color: { rgb: "111111" },
+              },
+              alignment: { horizontal: "left" },
+            },
+          },
+
+          {
+            value: item?.checkout?.name?.toUpperCase() || "-",
+            style: {
+              font: {
+                sz: "14",
+                color: { rgb: "111111" },
+              },
+              alignment: { horizontal: "left" },
             },
           },
           {

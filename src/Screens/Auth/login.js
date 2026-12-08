@@ -20,7 +20,8 @@ export default function Login(props) {
   const [model, setmodel] = useState({ username: "", password: "" });
   const [error, seterror] = useState("");
   const [error2, seterror2] = useState("");
-  function authenticate() {
+
+  const authenticate=()=> {
     seterror2(false);
     if (model.username && model.password)
       AuthService()
@@ -38,7 +39,14 @@ export default function Login(props) {
           } else seterror(res.data.message);
         })
         .catch((er) => seterror(er.Message));
-  }
+  } 
+   
+  const handleKeyDown = (e) => {
+    if (e.key === 'Enter') {
+      authenticate(); 
+    }
+  };
+
   return (
     <div>
       <h1
@@ -73,6 +81,7 @@ export default function Login(props) {
                   </Form.ControlLabel>
                   <Form.Control
                     name="username"
+                    onKeyDown={handleKeyDown} 
                     onChange={(username) => {
                       setmodel((prev) => {
                         return { ...prev, username };
@@ -85,6 +94,7 @@ export default function Login(props) {
                   <Form.Control
                     name="password"
                     type="password"
+                    onKeyDown={handleKeyDown} 
                     onChange={(password) => {
                       setmodel((prev) => {
                         return { ...prev, password };

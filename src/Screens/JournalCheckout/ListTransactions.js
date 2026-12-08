@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import { Button, Modal, Tag } from "rsuite";
 import { AuthorizationStatus, serviceTypes } from "../../Constants/types";
 import format_number from "../../Helpers/number_formatter";
@@ -6,9 +6,36 @@ import moment from "moment";
 import { useRecoilValue } from "recoil";
 import { CCAsAtom } from "../../Atoms/cca.atom";
 import Grid from "../../Components/Grid";
+import { OperationTypeAtom } from "../../Atoms/operationTypes.atom";
+import { APi } from "../../Api";
+import { showReceipt } from "../../Helpers/showReceipt";
 
 export default function ListTransactions({ show, close, verify, data = [] }) {
+  const operationTypes = useRecoilValue(OperationTypeAtom);
   const ccas = useRecoilValue(CCAsAtom);
+  const [clients, setclients] = useState([]);
+  const [clientsB2C, setClientB2C] = useState([]);
+  const [referrersData, setReferrersData] = useState([]);
+
+  useEffect(() => {
+    APi.createAPIEndpoint(APi.ENDPOINTS.Transaction + "/GetAllInfoB2C")
+      .fetchAll()
+      .then((res) => {
+        setClientB2C(res.data);
+      })
+      .catch((error) => {
+        console.log(error, "error");
+      });
+  }, []);
+
+  useEffect(() => {
+    APi.createAPIEndpoint(APi.ENDPOINTS.Client, {}, "/autocomplete")
+      .customGet()
+      .then((res) => {
+        setclients(res.data);
+      });
+  }, []);
+
   const columns = [
     {
       value: "sequentialNumber",
@@ -116,9 +143,40 @@ export default function ListTransactions({ show, close, verify, data = [] }) {
     {
       value: "representative",
       name: "Représentant",
-      render: (v) => (
-        <span style={{ color: "#223" }}>{v ? v.toUpperCase() : "-"}</span>
-      ),
+      render: (v) => {
+        return (
+          <div
+            style={{ maxWidth: "160px", overflow: "auto", fontSize: "13px" }}
+          >
+            {v ? v.toUpperCase() : "-"}
+          </div>
+        );
+      },
+    },
+    {
+      value: "operationTypeId",
+      name: "Type",
+      render: (v) =>
+        v ? (
+          <b
+            style={{
+              color: [
+                "#330033",
+                "#3c1053",
+                "#334455",
+                "#140d2e",
+                "#334455",
+                "#5a2c3e",
+              ][operationTypes.findIndex((_) => _.id == v) / 6],
+            }}
+          >
+            {operationTypes.find((el) => el.id == v)
+              ? operationTypes.find((el) => el.id == v).designation
+              : "Autres"}
+          </b>
+        ) : (
+          "-"
+        ),
     },
     {
       value: "debit",
@@ -136,21 +194,16 @@ export default function ListTransactions({ show, close, verify, data = [] }) {
         <b style={{ fontSize: "14px" }}>{v ? format_number(v) : ""}</b>
       ),
     },
-    {
-      value: "ref",
-      name: "Référence",
 
-      render: (v) => <span>{v}</span>,
-    },
     {
       value: "designation",
       name: "designation",
       render: (v) => {
         return (
           <div
-            style={{ maxWidth: "260px", overflow: "auto", fontSize: "13px" }}
+            style={{ maxWidth: "240px", overflow: "auto", fontSize: "13px" }}
           >
-            {v}
+            {v ? v.toUpperCase() : "-"}
           </div>
         );
       },
@@ -158,16 +211,12 @@ export default function ListTransactions({ show, close, verify, data = [] }) {
     {
       value: "checkout",
       name: "Caisse",
-      render: (v) => <b style={{ color: "#4c67c2" }}>{v ? v.name : "-"}</b>,
+      render: (v) => (
+        <b style={{ color: "#4c67c2" }}>
+          {v && v.name ? v.name.toUpperCase() : "-"}
+        </b>
+      ),
     },
-
-    // {
-    //   value: "client",
-    //   name: "Client B2B",
-    //   render: (v) => <a>{v ? v.name.toUpperCase() : "-"}</a>,
-    // },
-
-    //------------
 
     {
       value: "service",
@@ -181,12 +230,16 @@ export default function ListTransactions({ show, close, verify, data = [] }) {
                 : v == 2
                 ? "green"
                 : v == 3
-                ? "violet"
+                ? "red"
                 : v == 4
                 ? "black"
                 : v == 5
                 ? "orange"
-                : "yellow"
+                : v == 6
+                ? "violet"
+                : v == 7
+                ? "yellow"
+                : "teal"
             }
           >
             {serviceTypes.find((el) => el.value == v)
@@ -198,9 +251,31 @@ export default function ListTransactions({ show, close, verify, data = [] }) {
         ),
     },
   ];
+
+  const fetchReferrers = useCallback(() => {
+    APi.createAPIEndpoint(APi.ENDPOINTS.Transaction + "/GetAllReferrer", {})
+      .customGet()
+      .then((res) => {
+        setReferrersData(res.data);
+      });
+  }, []);
+
+  useEffect(() => {
+    fetchReferrers();
+  }, [fetchReferrers]);
+
+  const handlePrint = (id) => {
+    APi.createAPIEndpoint(APi.ENDPOINTS.Transaction)
+      .fetchById(id)
+      .then((res) => {
+        let m = {
+          ...res.data,
+        };
+        showReceipt(m, operationTypes, clientsB2C, clients, referrersData);
+      });
+  };
   return (
     <div>
-      {" "}
       {show ? (
         <Modal
           size="l"
@@ -227,7 +302,14 @@ export default function ListTransactions({ show, close, verify, data = [] }) {
               ) : (
                 " "
               )}
-              <Grid rows={data} columns={columns} />
+              <Grid
+                rows={data}
+                columns={columns}
+                printAction={(id) => handlePrint(id)}
+                actionKey="id"
+                noAdvancedActions
+                actions={[]}
+              />
             </div>
           </Modal.Body>
           <Modal.Footer>

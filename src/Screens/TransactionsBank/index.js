@@ -3,7 +3,15 @@ import moment from "moment";
 import React, { useEffect, useState } from "react";
 import ReactExport from "react-data-export";
 import { useRecoilState, useRecoilValue } from "recoil";
-import { Button, DatePicker, Input, SelectPicker, Tag } from "rsuite";
+import {
+  Button,
+  DatePicker,
+  Input,
+  Notification,
+  SelectPicker,
+  Tag,
+  toaster,
+} from "rsuite";
 import Pagination from "rsuite/Pagination";
 import Swal from "sweetalert2";
 import { APi } from "../../Api";
@@ -29,6 +37,7 @@ import { multiDataSetSage } from "./sage.data.excel";
 import { OperationTypeAtom } from "../../Atoms/operationTypes.atom";
 import { checkoutsAtom } from "../../Atoms/checkouts.atom";
 import TemplateHtml1 from "./template.html";
+import Translation from "../../translation/translation";
 
 export default function Transactions(props) {
   const ExcelFile = ReactExport.ExcelFile;
@@ -67,15 +76,12 @@ export default function Transactions(props) {
   const [dataExcel, setdataExcel] = useState([]);
   const [credit, setcredit] = useState(false);
   const [loadingCorrection, setloadingCorrection] = useState(false);
-  // --- add edit model ---
   const [error, setError] = useState("");
   const [model, setmodel] = useState(new TransactionModel());
 
-  // ATOMS
   const [state, setstate] = useRecoilState(exportAddAtom);
   const ccas = useRecoilValue(CCAsAtom);
 
-  // HELPERS
   const reset = () => {
     setmodel(new TransactionModel());
     setError("");
@@ -84,7 +90,7 @@ export default function Transactions(props) {
   const handleSageExport = () => {
     fetchforExcel(true);
   };
-  // API CALLS
+
   const fetchClients = (q) => {
     if (typeof q == "undefined" || q.length > 2) {
       APi.createAPIEndpoint(APi.ENDPOINTS.Client, { q }, "/autocomplete")
@@ -101,7 +107,6 @@ export default function Transactions(props) {
       ...filterModel,
       checkoutId: props.checkoutId ? props.checkoutId : filterModel.checkoutId,
       take: _take || filterModel.take,
-      // type: !props.type ? 0 :  ? 2 : 1,
     })
       .fetchAll()
       .then((res) => {
@@ -216,7 +221,6 @@ export default function Transactions(props) {
   const save = () => {
     if (!state.loading) {
       let msg = "";
-      // validate(model, [{ checkoutId: "Caisse" }]);
       if (msg) setError(msg);
       else {
         setstate((prev) => {
@@ -243,11 +247,23 @@ export default function Transactions(props) {
                 timer: 1500,
               });
             })
-            .catch((e) => {
-              setError(e.Message);
+            .catch((error) => {
+              setError(error.Message);
               setstate((prev) => {
                 return { ...prev, loading: false };
               });
+              toaster.push(
+                <Notification
+                  type="error"
+                  header={Translation.errorHeader}
+                  closable
+                >
+                  {error?.response?.data?.title ||
+                    error?.response?.data?.message ||
+                    Translation.error}
+                </Notification>,
+                { placement: "topEnd" }
+              );
             });
         } else {
           APi.createAPIEndpoint(APi.ENDPOINTS.Transaction)
@@ -273,12 +289,23 @@ export default function Transactions(props) {
                 return { ...prev, open: false, loading: false };
               });
             })
-            .catch((e) => {
-              setError(e.Message);
-
+            .catch((error) => {
+              setError(error.Message);
               setstate((prev) => {
                 return { ...prev, loading: false };
               });
+              toaster.push(
+                <Notification
+                  type="error"
+                  header={Translation.errorHeader}
+                  closable
+                >
+                  {error?.response?.data?.title ||
+                    error?.response?.data?.message ||
+                    Translation.error}
+                </Notification>,
+                { placement: "topEnd" }
+              );
             });
         }
       }
@@ -529,12 +556,16 @@ export default function Transactions(props) {
                 : v == 2
                 ? "green"
                 : v == 3
-                ? "violet"
+                ? "red"
                 : v == 4
                 ? "black"
                 : v == 5
                 ? "orange"
-                : "yellow"
+                : v == 6
+                ? "violet"
+                : v == 7
+                ? "yellow"
+                : "teal"
             }
           >
             {serviceTypes.find((el) => el.value == v)

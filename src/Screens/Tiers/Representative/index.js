@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { useRecoilState } from "recoil";
-import { Input } from "rsuite";
+import { Input, Notification, toaster } from "rsuite";
 import Pagination from "rsuite/Pagination";
 import Swal from "sweetalert2";
 import { APi } from "../../../Api";
@@ -14,6 +14,7 @@ import validate from "../../../Helpers/validate";
 import { RepresentativeModel } from "../../../Models/RepresentativeModel";
 import AddEdit from "./AddEdit.component";
 import { multiDataSet } from "./excel_data";
+import Translation from "../../../translation/translation";
 export default function Representative(props) {
   // STATE
   const [data, setdata] = useState([]);
@@ -85,11 +86,23 @@ export default function Representative(props) {
               timer: 1500,
             });
           })
-          .catch((e) => {
-            setError(e.Message);
+          .catch((error) => {
+            setError(error.Message);
             setstate((prev) => {
               return { ...prev, loading: false };
             });
+            toaster.push(
+              <Notification
+                type="error"
+                header={Translation.errorHeader}
+                closable
+              >
+                {error?.response?.data?.title ||
+                  error?.response?.data?.message ||
+                  Translation.error}
+              </Notification>,
+              { placement: "topEnd" }
+            );
           });
       } else {
         APi.createAPIEndpoint(APi.ENDPOINTS.Representative)
@@ -108,11 +121,23 @@ export default function Representative(props) {
               return { ...prev, open: false, loading: false };
             });
           })
-          .catch((e) => {
-            setError(e.Message);
+          .catch((error) => {
+            setError(error.Message);
             setstate((prev) => {
               return { ...prev, loading: false };
             });
+            toaster.push(
+              <Notification
+                type="error"
+                header={Translation.errorHeader}
+                closable
+              >
+                {error?.response?.data?.title ||
+                  error?.response?.data?.message ||
+                  Translation.error}
+              </Notification>,
+              { placement: "topEnd" }
+            );
           });
       }
     }
@@ -125,7 +150,17 @@ export default function Representative(props) {
         fetch();
         Swal.fire("Supprimé !", "", "success");
       })
-      .catch((e) => setError(e.Message));
+      .catch((error) => {
+        toaster.push(
+          <Notification type="error" header={Translation.errorHeader} closable>
+            {error?.response?.data?.title ||
+              error?.response?.data?.message ||
+              Translation.error}
+          </Notification>,
+          { placement: "topEnd" }
+        );
+        setError(error.Message);
+      });
   };
   const getBYId = (id) => {
     setError("");

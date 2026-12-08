@@ -1,18 +1,20 @@
 import React, { useEffect, useState } from "react";
 import { useRecoilState } from "recoil";
-import { Button, Input, Modal, Tag } from "rsuite";
+import { Button, Input, Modal, Notification, Tag, toaster } from "rsuite";
 import Pagination from "rsuite/Pagination";
 import Swal from "sweetalert2";
 import { APi } from "../../../Api/";
 import { exportAddAtom } from "../../../Atoms/exportAdd.atom";
 import ExportAdd from "../../../Components/Common/ExportAdd";
-import Filter from "../../../Components/Common/Filter";
 import Grid from "../../../Components/Grid";
 import format_number from "../../../Helpers/number_formatter";
 import validate from "../../../Helpers/validate";
 import UserModel from "../../../Models/UserModel";
 import AddEdit from "./AddEdit.component";
 import { checkoutsAtom } from "../../../Atoms/checkouts.atom";
+import Translation from "../../../translation/translation";
+import Responsive from "../../../Components/Responsive";
+import ResumeCard from "../../../Components/ResumeCard";
 export default function Checkout(props) {
   // STATE
   const [data, setdata] = useRecoilState(checkoutsAtom);
@@ -51,6 +53,7 @@ export default function Checkout(props) {
         });
       });
   };
+
   const save = () => {
     let msg = validate(model, [{ name: "Nom" }, { code: "Code" }]);
     if (msg) setError(msg);
@@ -75,11 +78,23 @@ export default function Checkout(props) {
               timer: 1500,
             });
           })
-          .catch((e) => {
-            setError(e.Message);
+          .catch((error) => {
+            setError(error.Message);
             setstate((prev) => {
               return { ...prev, loading: false };
             });
+            toaster.push(
+              <Notification
+                type="error"
+                header={Translation.errorHeader}
+                closable
+              >
+                {error?.response?.data?.title ||
+                  error?.response?.data?.message ||
+                  Translation.error}
+              </Notification>,
+              { placement: "topEnd" }
+            );
           });
       } else {
         APi.createAPIEndpoint(APi.ENDPOINTS.Checkout)
@@ -98,15 +113,28 @@ export default function Checkout(props) {
               return { ...prev, open: false, loading: false };
             });
           })
-          .catch((e) => {
-            setError(e.Message);
+          .catch((error) => {
+            setError(error.Message);
             setstate((prev) => {
               return { ...prev, loading: false };
             });
+            toaster.push(
+              <Notification
+                type="error"
+                header={Translation.errorHeader}
+                closable
+              >
+                {error?.response?.data?.title ||
+                  error?.response?.data?.message ||
+                  Translation.error}
+              </Notification>,
+              { placement: "topEnd" }
+            );
           });
       }
     }
   };
+
   const deleteAction = (id) => {
     APi.createAPIEndpoint(APi.ENDPOINTS.Checkout)
       .delete(id)
@@ -115,7 +143,17 @@ export default function Checkout(props) {
         fetch();
         Swal.fire("Supprimé !", "", "success");
       })
-      .catch((e) => setError(e.Message));
+      .catch((error) => {
+        toaster.push(
+          <Notification type="error" header={Translation.errorHeader} closable>
+            {error?.response?.data?.title ||
+              error?.response?.data?.message ||
+              Translation.error}
+          </Notification>,
+          { placement: "topEnd" }
+        );
+        setError(error.Message);
+      });
   };
   const getBYId = (id) => {
     setmodel(data.find((el) => el.id == id));
@@ -124,23 +162,29 @@ export default function Checkout(props) {
   // LIFE CYCLES
   useEffect(() => {
     fetch();
-  }, [filterModel.page, filterModel.take]);
+  }, [filterModel]);
+
+  const totalIntial = () => {
+    return data?.reduce((sum, item) => sum + item.beginBalance, 0) ?? 0;
+  };
+
+  const totalBalance = () => {
+    return data?.reduce((sum, item) => sum + item.balance, 0) ?? 0;
+  };
+
   return (
     <div>
-      <Filter search={() => fetch()}>
-        {" "}
-        <div className="p-10">
-          {" "}
-          <Input
-            placeholder="recherche"
-            onChange={(q) => {
-              setfilterModel((prev) => {
-                return { ...prev, q };
-              });
-            }}
-          />
-        </div>
-      </Filter>
+      <div className="p-10">
+        <label>Recherche: </label>
+        <Input
+          placeholder="recherche"
+          onChange={(q) => {
+            setfilterModel((prev) => {
+              return { ...prev, q };
+            });
+          }}
+        />
+      </div>
       <ExportAdd
         size="md"
         title={model.id ? "Modifier Caisse" : "Ajouter Caisse"}
@@ -150,6 +194,30 @@ export default function Checkout(props) {
           <AddEdit error={error} model={model} _setmodel={setmodel} />
         }
       />{" "}
+      <div>
+        <Responsive className="p-10" m={6} l={4} xl={4}>
+          <ResumeCard
+            text="Total"
+            color="0,169,141"
+            amount={totalCount}
+            notAmount
+          />
+        </Responsive>
+        <Responsive className="p-10" m={6} l={4} xl={4}>
+          <ResumeCard
+            text="Total Solde Intial"
+            color="245,195,35"
+            amount={totalIntial()}
+          />
+        </Responsive>
+        <Responsive className="p-10" m={6} l={4} xl={4}>
+          <ResumeCard
+            text="Total Balance"
+            color="60,16,83"
+            amount={totalBalance()}
+          />
+        </Responsive>
+      </div>
       <Grid
         actions={[
           {
@@ -275,6 +343,7 @@ export default function Checkout(props) {
               <label>Nouveau Mot de passe :</label>
               <Input
                 name="password"
+                type="password"
                 onChange={(password) => {
                   setuserModel((prev) => {
                     return { ...prev, password };
@@ -357,12 +426,15 @@ const columns = [
   },
   {
     value: "balance",
-    value2: "beginBalance",
-
     name: "Balance",
-    render: (v, v2) => (
-      <b style={{ fontSize: "14px", color: v2 + v < 0 ? "#633" : "#549f0a" }}>
-        {format_number(v2 + v)}
+    render: (v) => (
+      <b
+        style={{
+          fontSize: "14px",
+          color: v < 0 ? "#633" : "#549f0a",
+        }}
+      >
+        {format_number(v)}
       </b>
     ),
   },

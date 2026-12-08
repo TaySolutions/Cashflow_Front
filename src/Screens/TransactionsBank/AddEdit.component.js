@@ -263,7 +263,7 @@ function AddEdit({
           <Label>Client:</Label>
           <SelectPicker
             onSearch={(q) => fetchClients(q)}
-            data={[{ label: "Tout", value: 0 }].concat(
+            data={[{ label: "Tout", value: null }].concat(
               clients.map((c) => {
                 return { label: c.name, value: c.id };
               })

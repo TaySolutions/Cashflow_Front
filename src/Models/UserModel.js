@@ -1,5 +1,5 @@
 export default class UserModel {
-  userName = "";
+  username = "";
   email = "";
   phoneNumber = "";
   firstName = "";

@@ -7,6 +7,8 @@ import { Edit, More } from "@rsuite/icons";
 import { Divider, Dropdown, IconButton, Popover, Whisper } from "rsuite";
 import TrashIcon from "@rsuite/icons/Trash";
 import Swal from "sweetalert2";
+import FileDownloadIcon from "@rsuite/icons/FileDownload";
+import VisibleIcon from "@rsuite/icons/Visible";
 
 class Grid extends React.Component {
   constructor(props) {
@@ -64,18 +66,10 @@ class Grid extends React.Component {
                 this.state.rows.map((row, index) => {
                   return (
                     <tr
-                      style={
-                        row.color
-                          ? {
-                              direction: this.props.rtl ? "rtl" : "",
-                              cursor: "pointer",
-                              background: row.color,
-                            }
-                          : {
-                              direction: this.props.rtl ? "rtl" : "",
-                              cursor: "pointer",
-                            }
-                      }
+                      style={{
+                        direction: this.props.rtl ? "rtl" : "",
+                        cursor: "pointer",
+                      }}
                       key={index}
                       className="hovred-tr  border-bottom body-table-row"
                     >
@@ -158,6 +152,8 @@ class Grid extends React.Component {
                             editAction: props.editAction,
                             deleteAction: props.deleteAction,
                             actions: props.actions,
+                            printAction: props.printAction,
+                            displayAction: props.displayAction,
                           })}
                         </td>
                       )}
@@ -202,6 +198,8 @@ const ActionCell = ({
   editAction,
   deleteAction,
   actions,
+  printAction,
+  displayAction,
   ...props
 }) => {
   function handleDelete() {
@@ -226,6 +224,22 @@ const ActionCell = ({
           appearance="subtle"
           onClick={() => editAction(dataKey)}
           icon={<Edit />}
+          circle
+        />
+      )}
+      {displayAction && (
+        <IconButton
+          appearance="subtle"
+          onClick={() => displayAction(dataKey)}
+          icon={<VisibleIcon />}
+          circle
+        />
+      )}
+      {printAction && (
+        <IconButton
+          appearance="subtle"
+          onClick={() => printAction(dataKey)}
+          icon={<FileDownloadIcon />}
           circle
         />
       )}

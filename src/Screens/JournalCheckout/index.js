@@ -7,6 +7,8 @@ import ListJournal from "./ListJournal";
 import ListTransactions from "./ListTransactions";
 import { userAtom } from "../../Atoms/user.atom";
 import { useRecoilValue } from "recoil";
+import Translation from "../../translation/translation";
+import { Notification, toaster } from "rsuite";
 
 export default function JournalCheckout(props) {
   const [date, setdate] = useState(new Date());
@@ -71,6 +73,16 @@ export default function JournalCheckout(props) {
         fetchJournals(monthYear);
 
         setshow(0);
+      })
+      .catch((error) => {
+        toaster.push(
+          <Notification type="error" header={Translation.errorHeader} closable>
+            {error?.response?.data?.title ||
+              error?.response?.data?.message ||
+              Translation.error}
+          </Notification>,
+          { placement: "topEnd" }
+        );
       });
   };
   return (

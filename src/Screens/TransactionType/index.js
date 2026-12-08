@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { useRecoilState } from "recoil";
-import { Input, Tag } from "rsuite";
+import { Input, Notification, Tag, toaster } from "rsuite";
 import Pagination from "rsuite/Pagination";
 import Swal from "sweetalert2";
 import { APi } from "../../Api";
@@ -11,6 +11,7 @@ import Grid from "../../Components/Grid";
 import validate from "../../Helpers/validate";
 import AddEdit from "./addEdit.component";
 import { OperationTypeAtom } from "../../Atoms/operationTypes.atom";
+import Translation from "../../translation/translation";
 export default function TransactionTypes(props) {
   // STATE
   const [data, setdata] = useRecoilState(OperationTypeAtom);
@@ -70,11 +71,23 @@ export default function TransactionTypes(props) {
               timer: 1500,
             });
           })
-          .catch((e) => {
-            setError(e.Message);
+          .catch((error) => {
+            setError(error.Message);
             setstate((prev) => {
               return { ...prev, loading: false };
             });
+            toaster.push(
+              <Notification
+                type="error"
+                header={Translation.errorHeader}
+                closable
+              >
+                {error?.response?.data?.title ||
+                  error?.response?.data?.message ||
+                  Translation.error}
+              </Notification>,
+              { placement: "topEnd" }
+            );
           });
       } else {
         APi.createAPIEndpoint(APi.ENDPOINTS.TransactionType)
@@ -93,11 +106,23 @@ export default function TransactionTypes(props) {
               return { ...prev, open: false, loading: false };
             });
           })
-          .catch((e) => {
-            setError(e.Message);
+          .catch((error) => {
+            setError(error.Message);
             setstate((prev) => {
               return { ...prev, loading: false };
             });
+            toaster.push(
+              <Notification
+                type="error"
+                header={Translation.errorHeader}
+                closable
+              >
+                {error?.response?.data?.title ||
+                  error?.response?.data?.message ||
+                  Translation.error}
+              </Notification>,
+              { placement: "topEnd" }
+            );
           });
       }
     }
@@ -110,7 +135,17 @@ export default function TransactionTypes(props) {
         fetch();
         Swal.fire("Supprimé !", "", "success");
       })
-      .catch((e) => setError(e.Message));
+      .catch((error) => {
+        toaster.push(
+          <Notification type="error" header={Translation.errorHeader} closable>
+            {error?.response?.data?.title ||
+              error?.response?.data?.message ||
+              Translation.error}
+          </Notification>,
+          { placement: "topEnd" }
+        );
+        setError(error.Message);
+      });
   };
   const getBYId = (id) => {
     setmodel(data.find((el) => el.id == id));

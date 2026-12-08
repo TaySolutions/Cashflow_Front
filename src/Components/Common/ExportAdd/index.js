@@ -1,8 +1,7 @@
 import React, { useEffect, useState } from "react";
-import { Button, IconButton, Loader, Modal } from "rsuite";
+import { Button, Loader, Modal } from "rsuite";
 import ChangeListIcon from "@rsuite/icons/ChangeList";
 import PlusRoundIcon from "@rsuite/icons/PlusRound";
-import Divider from "rsuite/Divider";
 import { exportAddAtom } from "../../../Atoms/exportAdd.atom";
 import { useRecoilState } from "recoil";
 import ExportExcel from "./excelExport";
@@ -121,13 +120,6 @@ export default function ExportAdd({
           </div>
         </Modal.Body>
         <Modal.Footer>
-          {noModify ? (
-            ""
-          ) : (
-            <Button onClick={save} appearance="primary">
-              {state.loading ? <Loader size="sm" /> : "Enregistrer"}
-            </Button>
-          )}
           <Button
             onClick={() => {
               handleClose();
@@ -137,6 +129,13 @@ export default function ExportAdd({
           >
             Annuler
           </Button>
+          {noModify ? (
+            ""
+          ) : (
+            <Button onClick={save} appearance="primary">
+              {state.loading ? <Loader size="sm" /> : "Enregistrer"}
+            </Button>
+          )}
         </Modal.Footer>
       </Modal>
       <ExportExcel data={excelData} name={nameExcel} />

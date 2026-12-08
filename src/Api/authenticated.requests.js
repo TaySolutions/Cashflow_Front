@@ -23,6 +23,8 @@ export const createAPIEndpoint = (
     update: (id, updatedRecord) =>
       AXIOS.put(url + id, updatedRecord, { headers }),
     update2: (updatedRecord) => AXIOS.put(url, updatedRecord, { headers }),
+    patch: (updatedRecord) => AXIOS.patch(url, updatedRecord, { headers }),
+
     delete: (id) => AXIOS.delete(url + id, { headers }),
     upload: (file) => {
       let formData = new FormData();

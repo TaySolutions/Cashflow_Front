@@ -1,9 +1,17 @@
 import ChangeListIcon from "@rsuite/icons/ChangeList";
 import moment from "moment";
 import React, { useEffect, useState } from "react";
-import { AiFillReconciliation } from "react-icons/ai";
-import { useRecoilState, useRecoilValue } from "recoil";
-import { Button, DatePicker, Input, Modal, SelectPicker, Tag } from "rsuite";
+import { useRecoilState } from "recoil";
+import {
+  Button,
+  DatePicker,
+  Input,
+  Modal,
+  Notification,
+  SelectPicker,
+  Tag,
+  toaster,
+} from "rsuite";
 import Pagination from "rsuite/Pagination";
 import Swal from "sweetalert2";
 import { APi } from "../../Api/";
@@ -17,9 +25,11 @@ import { checkPurpose, checkStatus } from "../../Constants/types";
 import format_number from "../../Helpers/number_formatter";
 import validate from "../../Helpers/validate";
 import { CheckModel } from "../../Models/CheckModel";
-import AddEdit from "./AddEdit.component";
 import CheckHistoric from "./CheckHistoric";
 import { multiDataSet } from "./excel_data";
+import AddEditCheck from "./AddEdit.component";
+import Translation from "../../translation/translation";
+
 export default function Check(props) {
   // STATE
   const [data, setdata] = useState([]);
@@ -58,15 +68,14 @@ export default function Check(props) {
     setError("");
   };
   // API CALLS
-  const fetchClients = (q, forFilter = true) => {
-    if (typeof q == "undefined" || q.length > 2) {
-      APi.createAPIEndpoint(APi.ENDPOINTS.Client, { q }, "/autocomplete")
-        .customGet()
-        .then((res) =>
-          forFilter ? setclients(res.data) : setclients2(res.data)
-        );
-    }
-  };
+  useEffect(() => {
+    APi.createAPIEndpoint(APi.ENDPOINTS.Client, {}, "/autocomplete")
+      .customGet()
+      .then((res) => {
+        setclients(res.data);
+      });
+  }, []);
+
   const fetchBanks = (q) => {
     if (typeof q == "undefined" || q.length > 2) {
       APi.createAPIEndpoint(APi.ENDPOINTS.Bank, { q }, "/autocomplete")
@@ -105,6 +114,7 @@ export default function Check(props) {
         });
       });
   };
+
   const fetchSummary = () => {
     APi.createAPIEndpoint(APi.ENDPOINTS.Check + "/Summary", {
       ...filterModel,
@@ -134,6 +144,7 @@ export default function Check(props) {
       })
       .catch((e) => setloadingsummary(false));
   };
+
   const save = () => {
     let msg = validate(model, [
       { number: "Numéro" },
@@ -203,11 +214,23 @@ export default function Check(props) {
               timer: 1500,
             });
           })
-          .catch((e) => {
-            setError(e.Message);
+          .catch((error) => {
+            setError(error.Message);
             setstate((prev) => {
               return { ...prev, loading: false };
             });
+            toaster.push(
+              <Notification
+                type="error"
+                header={Translation.errorHeader}
+                closable
+              >
+                {error?.response?.data?.title ||
+                  error?.response?.data?.message ||
+                  Translation.error}
+              </Notification>,
+              { placement: "topEnd" }
+            );
           });
       } else {
         APi.createAPIEndpoint(APi.ENDPOINTS.Check)
@@ -230,15 +253,28 @@ export default function Check(props) {
               return { ...prev, open: false, loading: false };
             });
           })
-          .catch((e) => {
-            setError(e.Message);
+          .catch((error) => {
+            setError(error.Message);
             setstate((prev) => {
               return { ...prev, loading: false };
             });
+            toaster.push(
+              <Notification
+                type="error"
+                header={Translation.errorHeader}
+                closable
+              >
+                {error?.response?.data?.title ||
+                  error?.response?.data?.message ||
+                  Translation.error}
+              </Notification>,
+              { placement: "topEnd" }
+            );
           });
       }
     }
   };
+
   const deleteAction = (id) => {
     APi.createAPIEndpoint(APi.ENDPOINTS.Check)
       .delete(id)
@@ -247,8 +283,19 @@ export default function Check(props) {
         fetch();
         Swal.fire("Supprimé !", "", "success");
       })
-      .catch((e) => setError(e.Message));
+      .catch((error) => {
+        toaster.push(
+          <Notification type="error" header={Translation.errorHeader} closable>
+            {error?.response?.data?.title ||
+              error?.response?.data?.message ||
+              Translation.error}
+          </Notification>,
+          { placement: "topEnd" }
+        );
+        setError(error.Message);
+      });
   };
+
   const getBYId = (id) => {
     setError("");
     APi.createAPIEndpoint(APi.ENDPOINTS.Check)
@@ -274,10 +321,10 @@ export default function Check(props) {
   };
   // LIFE CYCLES
   useEffect(() => {
-    fetchClients();
     fetchBanks();
     fetchSummary();
   }, []);
+
   useEffect(() => {
     fetch();
   }, [filterModel.page, filterModel.take]);
@@ -312,6 +359,7 @@ export default function Check(props) {
         });
     }
   };
+
   const _delete = (fileKey) => {
     let i = files.findIndex((el) => el.fileKey == fileKey);
     APi.createAPIEndpoint(APi.ENDPOINTS.File)
@@ -330,6 +378,7 @@ export default function Check(props) {
       })
       .catch((error) => {});
   };
+
   const columns = [
     {
       value: "number",
@@ -466,6 +515,7 @@ export default function Check(props) {
       ),
     },
   ];
+
   return (
     <div>
       <Filter
@@ -507,8 +557,7 @@ export default function Check(props) {
         <Responsive m={6} l={2.4} xl={2.4} className="p-10">
           <label>Client: </label>
           <SelectPicker
-            onSearch={(q) => fetchClients(q)}
-            data={[{ label: "Tout", value: 0 }].concat(
+            data={[{ label: "Tout", value: null }].concat(
               clients.map((c) => {
                 return { label: c.name, value: c.id };
               })
@@ -561,7 +610,7 @@ export default function Check(props) {
         size="md"
         save={save}
         AddComponent={
-          <AddEdit
+          <AddEditCheck
             upload={upload}
             error={error}
             model={model}
@@ -570,8 +619,7 @@ export default function Check(props) {
             })}
             _delete={_delete}
             fetchBanks={fetchBanks}
-            clients={clients2}
-            fetchClients={(q) => fetchClients(q, false)}
+            clients={clients}
             _setmodel={setmodel}
           />
         }

@@ -10,15 +10,15 @@ import Grid from "../../Components/Grid";
 import Responsive from "../../Components/Responsive";
 import { checkPurpose, checkStatus } from "../../Constants/types";
 import format_number from "../../Helpers/number_formatter";
-import { TransactionModel } from "../../Models/transactionModel";
-function AddEdit({
+import TransactionModel from "../../Models/transactionModel";
+
+function AddEditCheck({
   _setmodel,
   error,
   model,
   clients,
   banks,
   fetchBanks,
-  fetchClients,
   loadingAttach,
   attachments,
   _delete,
@@ -237,8 +237,7 @@ function AddEdit({
           <Responsive l={6} xl={6} className="p-5">
             <label>Client: </label>
             <SelectPicker
-              onSearch={(q) => fetchClients(q)}
-              data={[{ label: "Tout", value: 0 }].concat(
+              data={[{ label: "Tout", value: null }].concat(
                 clients.map((c) => {
                   return { label: c.name, value: c.id };
                 })
@@ -392,7 +391,5 @@ function AddEdit({
     </>
   );
 }
-// AddEdit.defaultProps = {
-//   model: new ClientModel(),
-// };
-export default AddEdit;
+
+export default AddEditCheck;

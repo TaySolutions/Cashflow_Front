@@ -1,6 +1,6 @@
 import GearIcon from "@rsuite/icons/Gear";
 import React, { useEffect, useState } from "react";
-import { useLocation } from "react-router-dom";
+import { useHistory } from "react-router-dom";
 import {
   Container,
   Content,
@@ -10,12 +10,10 @@ import {
   Sidebar,
   Sidenav,
 } from "rsuite";
-
 import { BsCashCoin } from "react-icons/bs";
 import { HiOutlineUser, HiOutlineUserGroup } from "react-icons/hi";
-import { Link, Route, Switch } from "react-router-dom";
+import { Route, Switch } from "react-router-dom";
 import "./App.scss";
-
 import MenuIcon from "@rsuite/icons/Menu";
 import PageIcon from "@rsuite/icons/Page";
 import {
@@ -59,6 +57,13 @@ import { umrahPacksVols } from "./Atoms/umrahPacks.atom";
 import moment from "moment";
 import { Minus } from "@rsuite/icons";
 import { checkoutsAtom } from "./Atoms/checkouts.atom";
+import Billings from "./Screens/Factures/Billings";
+import DeliveryBand from "./Screens/DeliveryBand";
+import CustomModal from "./Components/modal/customModal";
+import LoginErp from "./Screens/AuthErp/loginErp";
+import { transactions } from "./Atoms/transaction.atom";
+import BalanceClient from "./Screens/Treasory/BalanceClients";
+import TransactionsClients from "./Screens/Transactions/TransactionsClients";
 
 const iconStyles = {
   width: 56,
@@ -69,11 +74,13 @@ const iconStyles = {
 };
 
 const App = (props) => {
+  const navigate = useHistory();
+  const currentLocation = navigate.location.pathname;
   const setexercices = useSetRecoilState(ExrciceAtom);
   const setcheckouts = useSetRecoilState(checkoutsAtom);
   const [expand, setExpand] = useState(false);
   const [loaded, setloaded] = useState(false);
-  const [active, setactive] = useState(1);
+  const [active, setActive] = useState(currentLocation);
   const [logged, setlogged] = useRecoilState(isLogged);
   const [pref, setpref] = useRecoilState(PreferenceAtom);
   const [user, setuser] = useRecoilState(userAtom);
@@ -84,13 +91,36 @@ const App = (props) => {
   const setccas = useSetRecoilState(CCAsAtom);
   const setvoPacks = useSetRecoilState(voPacks);
   const setumrahPacksVols = useSetRecoilState(umrahPacksVols);
-  const [pageTitle, setpageTitle] = useState("Transactions Caisses");
-  const location = useLocation();
+  const setTransaction = useSetRecoilState(transactions);
+  const [pageTitle, setpageTitle] = useState("");
   const [agencies, setagencies] = useRecoilState(agencyAtoms);
   const [taxes, settaxes] = useRecoilState(TaxAtom);
+  const tokenErp = localStorage.getItem("erp-token");
+  const [modalState, setModalState] = useState({ open: false, loading: false });
+
+  const handleClose = () => {
+    setModalState((prev) => ({ ...prev, open: false }));
+
+    if (!tokenErp) {
+      navigate.push("/", { replace: true });
+      setActive(1);
+      setpageTitle("Transactions Caisses");
+    }
+  };
+
+  const openModalIfNeeded = (path, name) => {
+    if (!tokenErp) {
+      setModalState({ ...modalState, open: true });
+    } else {
+      setpageTitle(name);
+      setActive(path);
+      navigate.push(path, { replace: true });
+    }
+  };
   useEffect(() => {
     requestNotificationPermission();
   }, []);
+
   const fetchAgencies = () => {
     APi.createAPIEndpoint(APi.ENDPOINTS.Agency + "/getAll", {})
       .fetchAll()
@@ -100,20 +130,20 @@ const App = (props) => {
       .catch((e) => console.log(e.Message));
   };
 
-  const fetchUmrahPacks = () => {
+  useEffect(() => {
     APi.createAPIEndpoint(APi.ENDPOINTS.PackageUmrah + "/getForPrices", {
       take: 10000,
     })
       .customGet()
       .then((res) => {
-        let _vols = res.data.data.reduce(
+        let _vols = res.data.reduce(
           (a, b) =>
             a.concat(
               b.disponibilities.map((el) => ({
                 value: el.id,
                 label: (
                   <div style={{ color: "#232323" }}>
-                    {moment(el.date).format("DD MMM YYYY")} ({" "}
+                    {moment(el.date).format("DD MMM YYYY")} (
                     <i style={{ color: "#999" }}>{b.name}</i>)
                   </div>
                 ),
@@ -126,7 +156,46 @@ const App = (props) => {
         setumrahPacksVols(_vols);
       })
       .catch((e) => {});
-  };
+  }, []);
+
+  useEffect(() => {
+    APi.createAPIEndpoint(APi.ENDPOINTS.Transaction, {
+      service: 0,
+      clientId: 0,
+      representativeId: 0,
+      checkoutId: user?.checkoutId,
+      date: null,
+      dateType: 0,
+      status: 0,
+      seasonId: 0,
+    })
+      .customGet()
+      .then((res) => {
+        const transactions = res.data.data.flatMap((transaction) => {
+          return [
+            {
+              value: transaction.id,
+              label: (
+                <div style={{ color: "#232323" }}>
+                  {transaction.serviceName.toUpperCase()} :{" "}
+                  {transaction.disponibilityName || transaction.designation} (
+                  <i style={{ color: "#999" }}>
+                    {transaction?.infosB2C?.fullName || "-"}
+                  </i>
+                  )
+                </div>
+              ),
+              montant: transaction.debit || transaction.credit,
+            },
+          ];
+        });
+        setTransaction(transactions);
+      })
+      .catch((e) => {
+        console.error(e);
+      });
+  }, []);
+
   const fetchTaxes = () => {
     APi.createAPIEndpoint(APi.ENDPOINTS.Tax + "/getAll", {})
       .fetchAll()
@@ -141,7 +210,6 @@ const App = (props) => {
       .then((res) => setOperationTypes(res.data));
   };
   useEffect(() => {
-    fetchUmrahPacks();
     fetchsOperationTypes();
     APi.createAPIEndpoint(APi.ENDPOINTS.CCA + "/getAll", {})
       .fetchAll()
@@ -174,14 +242,14 @@ const App = (props) => {
     }
     setlogged(log);
     setuser(JSON.parse(localStorage.getItem("auth")));
-    setTimeout(() => {
-      setloaded(true);
-      setpageTitle(routes[location.pathname]);
-    }, 1000);
+    setloaded(true);
+    setpageTitle(routes[currentLocation]);
   }, [logged]);
+
   useEffect(() => {
     setExpand(false);
   }, [pageTitle]);
+
   const fetchCheckouts = (q = "") => {
     APi.createAPIEndpoint(APi.ENDPOINTS.Checkout, { q, take: 100 })
       .customGet()
@@ -192,7 +260,9 @@ const App = (props) => {
     let _pref = localStorage.getItem("pref");
     if (_pref) setpref(JSON.parse(_pref));
   }, []);
+
   const AuthGard = (Screen) => (logged ? Screen : <Login />);
+
   return (
     <div className="app">
       <NotificationsList />
@@ -214,8 +284,8 @@ const App = (props) => {
                     }}
                   >
                     cashflow
-                  </b>{" "}
-                </div>{" "}
+                  </b>
+                </div>
                 <button
                   className="close_menu_btn"
                   onClick={(e) => setExpand((prev) => !prev)}
@@ -230,155 +300,174 @@ const App = (props) => {
                   {user && !user.checkoutId ? (
                     <>
                       <Nav.Item
-                        eventKey="aa2"
                         onClick={() => {
-                          setactive("aa2");
+                          setActive("/clients");
                           setpageTitle("Clients B2B");
+                          navigate.push("/clients");
                         }}
-                        active={active == "aa2"}
+                        active={currentLocation === "/clients"}
                       >
-                        <b>
-                          <HiOutlineUserGroup />
-                        </b>{" "}
-                        <Link className={"side_link "} to="/clients">
-                          Clients B2B
-                        </Link>
+                        <div className="side_link_menu">
+                          <b>
+                            <HiOutlineUserGroup />
+                          </b>
+                          <span className={"side_link"}>Clients B2B</span>
+                        </div>
                       </Nav.Item>
                       <Nav.Item
-                        eventKey="4-4"
                         onClick={() => {
-                          setactive("4-4");
+                          setActive("/tiers/cca");
                           setpageTitle("Comptes Superviseurs");
+                          navigate.push("/tiers/cca");
                         }}
-                        active={active == "4-4"}
+                        active={active === "/tiers/cca"}
                       >
-                        {" "}
-                        <b>
-                          <HiOutlineUser />
-                        </b>{" "}
-                        <Link className={"side_link "} to="/tiers/cca">
-                          Comptes Superviseurs
-                        </Link>
+                        <div className="side_link_menu">
+                          <b>
+                            <HiOutlineUser />
+                          </b>
+                          <span className={"side_link "}>
+                            Comptes Superviseurs
+                          </span>
+                        </div>
+                      </Nav.Item>
+
+                      <Nav.Item
+                        onClick={() => {
+                          setActive("/representatives");
+                          setpageTitle("Représentants");
+                          navigate.push("/representatives");
+                        }}
+                        active={active === "/representatives"}
+                      >
+                        <div className="side_link_menu">
+                          <b>
+                            <HiOutlineUser />
+                          </b>
+                          <span className={"side_link "}>Représentants</span>
+                        </div>
                       </Nav.Item>
                       <Nav.Item
-                        eventKey="Représentants"
                         onClick={() => {
-                          setactive("Représentants");
-                          setpageTitle("Représentants");
+                          setActive("/treasory/banks");
+                          setpageTitle("Banques");
+                          navigate.push("/treasory/banks");
                         }}
-                        active={active == "Représentants"}
+                        active={active === "/treasory/banks"}
                       >
-                        {" "}
-                        <b>
-                          <HiOutlineUser />
-                        </b>{" "}
-                        <Link className={"side_link "} to="/representatives">
-                          Représentants
-                        </Link>
+                        <div className="side_link_menu">
+                          <b>
+                            <HiOutlineLibrary />
+                          </b>
+                          <span className={"side_link "}>Banques</span>
+                        </div>
+                      </Nav.Item>
+                      <Nav.Item
+                        onClick={() => {
+                          setActive("/settings/transaction_types");
+                          setpageTitle("Types d'operations");
+                          navigate.push("/settings/transaction_types");
+                        }}
+                        active={active === "/settings/transaction_types"}
+                      >
+                        <div className="side_link_menu">
+                          <b>
+                            <GearIcon />
+                          </b>
+                          <span className={"side_link "}>
+                            Types d'operations
+                          </span>
+                        </div>
                       </Nav.Item>
                       <hr></hr>
                     </>
                   ) : (
                     ""
                   )}
-                  {/* <Nav.Item
-                    icon={<PageIcon />}
-                    eventKey="1dzz1"
-                    onClick={() => {
-                      setactive("1dzz1");
-                      setpageTitle("Exercices de comptabilité");
-                    }}
-                    active={active == "1dzz1"}
-                  >
-                    <Link className={"side_link "} to="/exercices">
-                      Exercices de comptabilité
-                    </Link>
-                  </Nav.Item> */}
+
                   <Nav.Item
-                    eventKey="5"
                     onClick={() => {
-                      setactive("5");
+                      setActive("/checks");
                       setpageTitle("Gestion des chéques");
+                      navigate.push("/checks");
                     }}
-                    active={active == "5"}
+                    active={active === "/checks"}
                   >
-                    {" "}
-                    <b>
-                      <HiOutlineTicket />
-                    </b>{" "}
-                    <Link className={"side_link "} to="/checks">
-                      Gestion des chèques
-                    </Link>
+                    <div className="side_link_menu">
+                      <b>
+                        <HiOutlineTicket />
+                      </b>
+                      <span className={"side_link "}>Gestion des chèques</span>
+                    </div>
                   </Nav.Item>
                   <hr></hr>
-                  {/* <Nav.Item
-                    eventKey="10"
-                    icon={
-                      <span className="side-span">
-                        <PageIcon />
-                      </span>
-                    }
-                    onClick={() => {
-                      setactive("10");
-                      setpageTitle(" Gestion des recouvrements");
-                    }}
-                    active={active == "10"}
-                  >
-                    <Link className={"side_link "} to="/payments">
-                      Gestion des recouvrements
-                    </Link>
-                  </Nav.Item> */}
                   {user && !user.checkoutId ? (
                     <>
-                      {" "}
                       <Nav.Item
-                        eventKey="10"
                         onClick={() => {
-                          setactive("Banques");
-                          setpageTitle("Banques");
-                        }}
-                        active={active == "Banques"}
-                      >
-                        <b>
-                          <HiOutlineLibrary />
-                        </b>{" "}
-                        <Link className={"side_link "} to="/treasory/banks">
-                          Banques
-                        </Link>
-                      </Nav.Item>
-                      <Nav.Item
-                        eventKey="Caisses"
-                        onClick={() => {
-                          setactive("Caisses");
+                          setActive("/treasory/checkouts");
                           setpageTitle("Caisses");
+                          navigate.push("/treasory/checkouts");
                         }}
-                        active={active == "Caisses"}
+                        active={active === "/treasory/checkouts"}
                       >
-                        {" "}
-                        <b>
-                          <HiOutlineServer />
-                        </b>{" "}
-                        <Link className={"side_link "} to="/treasory/checkouts">
-                          Caisses
-                        </Link>
+                        <div className="side_link_menu">
+                          <b>
+                            <HiOutlineServer />
+                          </b>
+                          <span className={"side_link "}>Caisses</span>
+                        </div>
                       </Nav.Item>
                       <Nav.Item
-                        eventKey="Transactions Caisses"
                         onClick={() => {
-                          setactive("Transactions Caisses");
+                          setActive("/treasory/transactions");
                           setpageTitle("Transactions Caisses");
+                          navigate.push("/treasory/transactions");
                         }}
-                        active={active == "Transactions Caisses"}
+                        active={
+                          active === "/treasory/transactions" || active === "/"
+                        }
                       >
-                        <b>
-                          <PageIcon />
-                        </b>{" "}
-                        <Link
-                          className={"side_link "}
-                          to="/treasory/transactions"
-                        >
-                          Transactions Caisses
-                        </Link>
+                        <div className="side_link_menu">
+                          <b>
+                            <PageIcon />
+                          </b>
+                          <span className={"side_link "}>
+                            Transactions Caisses
+                          </span>
+                        </div>
+                      </Nav.Item>
+                      <Nav.Item
+                        onClick={() => {
+                          setActive("/transactions_clients");
+                          setpageTitle("Transactions clients");
+                          navigate.push("/transactions_clients");
+                        }}
+                        active={active === "/transactions_clients"}
+                      >
+                        <div className="side_link_menu">
+                          <b>
+                            <HiOutlineTicket />
+                          </b>
+                          <span className={"side_link "}>
+                            Transactions Clients
+                          </span>
+                        </div>
+                      </Nav.Item>
+                      <Nav.Item
+                        onClick={() => {
+                          setActive("/balance_clients");
+                          setpageTitle("Balance clients");
+                          navigate.push("/balance_clients");
+                        }}
+                        active={active === "/balance_clients"}
+                      >
+                        <div className="side_link_menu">
+                          <b>
+                            <HiOutlineTicket />
+                          </b>
+                          <span className={"side_link "}>Balance Clients</span>
+                        </div>
                       </Nav.Item>
                     </>
                   ) : (
@@ -388,80 +477,117 @@ const App = (props) => {
                   {user && user.checkoutId ? (
                     <>
                       <Nav.Item
-                        eventKey="Caisse Recette"
                         onClick={() => {
-                          setactive("Caisse Recette");
-                          setpageTitle(" Caisse Recette");
+                          setActive("/treasory/transactions_recettes");
+                          setpageTitle("Caisse Recette");
+                          navigate.push("/treasory/transactions_recettes");
                         }}
-                        active={active == "Caisse Recette"}
+                        active={active === "/treasory/transactions_recettes"}
                       >
-                        <b>
-                          <Minus />
-                        </b>{" "}
-                        <Link
-                          className={"side_link "}
-                          to="/treasory/transactions_recettes"
-                        >
-                          Caisse Recette
-                        </Link>
+                        <div className="side_link_menu">
+                          <b>
+                            <Minus />
+                          </b>
+                          <span className={"side_link "}>Caisse Recette</span>
+                        </div>
                       </Nav.Item>
                       <Nav.Item
-                        eventKey="Journal Caisse Recette"
                         onClick={() => {
-                          setactive("Journal Caisse Recette");
-                          setpageTitle(" Journal Caisse Recette");
+                          setActive("/treasory/journal_checkout");
+                          setpageTitle("Journal Caisse Recette");
+                          navigate.push("/treasory/journal_checkout");
                         }}
-                        active={active == "Journal Caisse Recette"}
+                        active={active === "/treasory/journal_checkout"}
                       >
-                        <b>
-                          <PageIcon />
-                        </b>{" "}
-                        <Link
-                          className={"side_link "}
-                          to="/treasory/journal_checkout"
-                        >
-                          Journal Caisse Recette
-                        </Link>
+                        <div className="side_link_menu">
+                          <b>
+                            <PageIcon />
+                          </b>
+                          <span className={"side_link "}>
+                            Journal Caisse Recette
+                          </span>
+                        </div>
                       </Nav.Item>
+                      <hr></hr>
                       {user.childCheckoutId ? (
                         <>
-                          {" "}
                           <Nav.Item
-                            eventKey="Caisse Dépense"
                             onClick={() => {
-                              setactive("Caisse Dépense");
-                              setpageTitle(" Caisse Dépense ");
+                              setActive("/treasory/transactions_expenses");
+                              setpageTitle("Caisse Dépense");
+                              navigate.push("/treasory/transactions_expenses");
                             }}
-                            active={active == "Caisse Dépense "}
+                            active={
+                              active === "/treasory/transactions_expenses"
+                            }
                           >
-                            <b>
-                              <Minus />
-                            </b>{" "}
-                            <Link
-                              className={"side_link "}
-                              to="/treasory/transactions_expenses"
-                            >
-                              Caisse Dépense
-                            </Link>
+                            <div className="side_link_menu">
+                              <b>
+                                <Minus />
+                              </b>
+                              <span className={"side_link "}>
+                                Caisse Dépense
+                              </span>
+                            </div>
                           </Nav.Item>
                           <Nav.Item
-                            eventKey="Journal Caisse Dépense"
                             onClick={() => {
-                              setactive("Journal Caisse Dépense");
-                              setpageTitle(" Journal Caisse Dépense");
+                              setActive("/treasory/journal_checkout_expenses");
+                              setpageTitle("Journal Caisse Dépense");
+                              navigate.push(
+                                "/treasory/journal_checkout_expenses"
+                              );
                             }}
-                            active={active == "Journal Caisse Dépense"}
+                            active={
+                              active === "/treasory/journal_checkout_expenses"
+                            }
                           >
-                            <b>
-                              <PageIcon />
-                            </b>{" "}
-                            <Link
-                              className={"side_link "}
-                              to="/treasory/journal_checkout_expenses"
-                            >
-                              Journal Caisse Dépense
-                            </Link>
+                            <div className="side_link_menu">
+                              <b>
+                                <PageIcon />
+                              </b>
+                              <span className={"side_link "}>
+                                Journal Caisse Dépense
+                              </span>
+                            </div>
                           </Nav.Item>
+                          <hr></hr>
+                          <Nav.Item
+                            onClick={() => {
+                              setActive("/transactions_clients");
+                              setpageTitle("Transactions clients");
+                              navigate.push("/transactions_clients");
+                            }}
+                            active={active === "/transactions_clients"}
+                          >
+                            <div className="side_link_menu">
+                              <b>
+                                <HiOutlineTicket />
+                              </b>
+                              <span className={"side_link "}>
+                                Transactions Clients
+                              </span>
+                            </div>
+                          </Nav.Item>
+
+                          <Nav.Item
+                            onClick={() => {
+                              setActive("/balance_clients");
+                              setpageTitle("Balance clients");
+                              navigate.push("/balance_clients");
+                            }}
+                            active={active === "/balance_clients"}
+                          >
+                            <div className="side_link_menu">
+                              <b>
+                                <HiOutlineTicket />
+                              </b>
+                              <span className={"side_link "}>
+                                Balance Clients
+                              </span>
+                            </div>
+                          </Nav.Item>
+                          <hr></hr>
                         </>
                       ) : (
                         ""
@@ -474,67 +600,78 @@ const App = (props) => {
                   {user && !user.checkoutId ? (
                     <>
                       <Nav.Item
-                        eventKey="Journal Caisse"
                         onClick={() => {
-                          setactive("Journal Caisse");
-                          setpageTitle(" Journal Caisse");
+                          setActive("/treasory/journal_checkout");
+                          setpageTitle("Journal Caisse");
+                          navigate.push("/treasory/journal_checkout");
                         }}
-                        active={active == "Journal Caisse"}
+                        active={active === "/treasory/journal_checkout"}
                       >
-                        <b>
-                          <PageIcon />
-                        </b>{" "}
-                        <Link
-                          className={"side_link "}
-                          to="/treasory/journal_checkout"
-                        >
-                          Journal Caisse
-                        </Link>
-                      </Nav.Item>{" "}
-                      <Nav.Item
-                        eventKey="CheckoutSummary"
-                        onClick={() => {
-                          setactive("CheckoutSummary");
-                          setpageTitle("Recap. Caisses");
-                        }}
-                        active={active == "CheckoutSummary"}
-                      >
-                        <b>
-                          <HiOutlineChartPie />
-                        </b>{" "}
-                        <Link
-                          className={"side_link "}
-                          to="/treasory/checkout_summary"
-                        >
-                          Recap. Caisses
-                        </Link>
-                      </Nav.Item>{" "}
-                      <Nav.Item
-                        icon={
+                        <div className="side_link_menu">
                           <b>
-                            <GearIcon />
+                            <PageIcon />
                           </b>
-                        }
-                        eventKey=" Types d'operations"
-                        onClick={() => {
-                          setactive(" Types d'operations");
-                          setpageTitle(" Types d'operations");
-                        }}
-                        active={active == " Types d'operations"}
-                      >
-                        <Link
-                          className={"side_link "}
-                          to="/settings/transaction_types"
-                        >
-                          Types d'operations
-                        </Link>
+                          <span className={"side_link "}>Journal Caisse</span>
+                        </div>
                       </Nav.Item>
+                      <Nav.Item
+                        onClick={() => {
+                          setActive("/treasory/checkout_summary");
+                          setpageTitle("Recap. Caisses");
+                          navigate.push("/treasory/checkout_summary");
+                        }}
+                        active={active === "/treasory/checkout_summary"}
+                      >
+                        <div className="side_link_menu">
+                          <b>
+                            <HiOutlineChartPie />
+                          </b>
+                          <span className={"side_link "}>Recap. Caisses</span>
+                        </div>
+                      </Nav.Item>
+                      <hr></hr>
+                      {tokenErp && (
+                        <>
+                          <Nav.Item
+                            icon={
+                              <b>
+                                <PageIcon />
+                              </b>
+                            }
+                            eventKey="BonsLivraison"
+                            onClick={() => {
+                              openModalIfNeeded(
+                                "/bonsLivraison",
+                                "Bons de Livraison"
+                              );
+                            }}
+                            active={active == "BonsLivraison"}
+                          >
+                            <span className={"side_link "}>
+                              Bons de Livraison
+                            </span>
+                          </Nav.Item>
+                          <Nav.Item
+                            icon={
+                              <b>
+                                <PageIcon />
+                              </b>
+                            }
+                            eventKey="Factures"
+                            onClick={() => {
+                              openModalIfNeeded("/factures", "Factures"); // Check token and open modal if needed
+                            }}
+                            active={active == "Factures"}
+                          >
+                            <span className={"side_link "}>Factures</span>
+                          </Nav.Item>
+                        </>
+                      )}
                     </>
                   ) : (
                     ""
                   )}
                   {/* <Dropdown
-                    eventKey="6"
                     trigger="hover"
                     title="Trésorerie"
                     icon={
@@ -543,58 +680,28 @@ const App = (props) => {
                     placement="rightStart"
                   >
                     <Dropdown.Item
-                      eventKey="6-1"
                       onClick={() => {
-                        setactive("6-1");
+                        setActive("6-1");
                         setpageTitle("Banques");
                       }}
-                      active={active == "6-1"}
+                      active={active === "6-1"}
                     >
-                      <Link className={"side_link "} to="/treasory/banks">
+                      <span className={"side_link "} to="/treasory/banks">
                         Banques
-                      </Link>
+                      </span>
                     </Dropdown.Item>
                     <Dropdown.Item
-                      eventKey="6-2"
                       onClick={() => {
-                        setactive("6-2");
+                        setActive("6-2");
                         setpageTitle(" Caisses");
                       }}
-                      active={active == "6-2"}
+                      active={active === "6-2"}
                     >
-                      <Link className={"side_link "} to="/treasory/checkouts">
+                      <span className={"side_link "} to="/treasory/checkouts">
                         Caisses
-                      </Link>
+                      </span>
                     </Dropdown.Item>
                   </Dropdown> */}
-
-                  {/* <Nav.Item
-                    icon={<GearIcon />}
-                    eventKey="1zz1"
-                    onClick={() => {
-                      setactive("1zz1");
-                      setpageTitle("Préférences");
-                    }}
-                    active={active == "1zz1"}
-                  >
-                    <Link className={"side_link "} to="/preferences">
-                      Préférences
-                    </Link>
-                  </Nav.Item> */}
-                  {/* <hr></hr>
-                  <Nav.Item
-                    icon={<GearIcon />}
-                    eventKey="Types des services"
-                    onClick={() => {
-                      setactive("Types des services");
-                      setpageTitle("Types des services");
-                    }}
-                    active={active == "Types des services"}
-                  >
-                    <Link className={"side_link "} to="/service_type">
-                      Types des services
-                    </Link>
-                  </Nav.Item> */}
                 </Nav>
               </Sidenav.Body>
             </Sidenav>
@@ -638,11 +745,22 @@ const App = (props) => {
                     <Dropdown.Item
                       onClick={() => {
                         localStorage.removeItem("auth");
+                        localStorage.removeItem("erp-token");
                         setlogged(false);
+                        navigate.push("/");
                       }}
                     >
                       Sign out
                     </Dropdown.Item>
+                    {!tokenErp && user.checkoutId === 0 && (
+                      <Dropdown.Item
+                        onClick={() => {
+                          setModalState((prev) => ({ ...prev, open: true }));
+                        }}
+                      >
+                        Connexion ERP
+                      </Dropdown.Item>
+                    )}
                   </Dropdown>
                 </Nav>
               </div>
@@ -652,7 +770,6 @@ const App = (props) => {
           <Content className={"app-content " + (!logged ? "" : "logged")}>
             {user && !user.checkoutId ? (
               <Switch>
-                {" "}
                 <Route
                   path="/clients"
                   render={(props) => AuthGard(<Client {...props} />)}
@@ -676,15 +793,15 @@ const App = (props) => {
                 <Route
                   path="/treasory/checkouts"
                   render={(props) => AuthGard(<Checkout {...props} />)}
-                />{" "}
+                />
                 <Route
                   path="/treasory/checkout_summary"
                   render={(props) => AuthGard(<CheckoutSummary {...props} />)}
-                />{" "}
+                />
                 <Route
                   path="/treasory/journal_checkout"
                   render={(props) => AuthGard(<JournalCheckout {...props} />)}
-                />{" "}
+                />
                 <Route
                   path="/service_type"
                   render={(props) => AuthGard(<ServiceTypes {...props} />)}
@@ -696,7 +813,25 @@ const App = (props) => {
                 <Route
                   path="/settings/transaction_types"
                   render={(props) => AuthGard(<TransactionTypes {...props} />)}
-                />{" "}
+                />
+                <Route
+                  path="/factures"
+                  render={(props) => AuthGard(<Billings {...props} />)}
+                />
+                <Route
+                  path="/bonsLivraison"
+                  render={(props) => AuthGard(<DeliveryBand {...props} />)}
+                />
+                <Route
+                  path="/balance_clients"
+                  render={(props) => AuthGard(<BalanceClient {...props} />)}
+                />
+                <Route
+                  path="/transactions_clients"
+                  render={(props) =>
+                    AuthGard(<TransactionsClients {...props} />)
+                  }
+                />
                 <Route
                   path="/*"
                   render={(props) => AuthGard(<Transactions {...props} />)}
@@ -708,21 +843,19 @@ const App = (props) => {
                   path="/checks"
                   render={(props) => AuthGard(<Check {...props} />)}
                 />
-                {/* <Route
-                  path="/treasory/transactions"
-                  render={(props) => AuthGard(<Transactions {...props} />)}
-                />{" "} */}
                 <Route
                   path="/treasory/transactions_recettes"
                   render={(props) =>
                     AuthGard(
                       <Transactions
                         checkoutId={user && user.checkoutId}
+                        isExpense={false}
                         {...props}
                       ></Transactions>
                     )
                   }
                 />
+
                 <Route
                   path="/treasory/journal_checkout"
                   render={(props) =>
@@ -733,13 +866,14 @@ const App = (props) => {
                       />
                     )
                   }
-                />{" "}
+                />
                 <Route
                   path="/treasory/transactions_expenses"
                   render={(props) =>
                     AuthGard(
                       <Transactions
                         checkoutId={user && user.childCheckoutId}
+                        isExpense={true}
                         {...props}
                       />
                     )
@@ -756,6 +890,29 @@ const App = (props) => {
                     )
                   }
                 />
+                <Route
+                  path="/transactions_clients"
+                  render={(props) =>
+                    AuthGard(
+                      <TransactionsClients
+                        checkoutId={user && user.checkoutId}
+                        {...props}
+                      />
+                    )
+                  }
+                />
+                <Route
+                  path="/balance_clients"
+                  render={(props) =>
+                    AuthGard(
+                      <BalanceClient
+                        checkoutId={user && user.checkoutId}
+                        {...props}
+                      />
+                    )
+                  }
+                />
+
                 <Route
                   path="/*"
                   render={(props) =>
@@ -777,13 +934,19 @@ const App = (props) => {
           padding: 10px;
         }
       `}</style>
+      <CustomModal
+        title="Login ERP"
+        state={modalState}
+        handleClose={handleClose}
+        save={() => {}}
+        footer={false}
+      >
+        <LoginErp closeModal={handleClose} />
+      </CustomModal>
     </div>
   );
 };
-const TransactionExpense = (props) => <Transactions {...props} />;
-// const TransactionRecette = (props) => (
-//   <Transactions type="recette" {...props} />
-// );
+
 export default App;
 
 const routes = {
@@ -796,4 +959,9 @@ const routes = {
   "/treasory/transactions": "Transactions Caisses",
   "/": "Transactions Caisses",
   "/treasory/checkout_summary": "Recap. Caisses",
+  "/factures": "Factures",
+  "/bonsLivraison": "Bons de Livraison",
+  "/balance_clients": "Balance Clients",
+  "/treasory/transactions_expenses": "Caisse Dépense",
+  "/treasory/transactions_recettes": "Caisse Recette",
 };

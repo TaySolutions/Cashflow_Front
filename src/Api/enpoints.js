@@ -39,3 +39,10 @@ export const ENDPOINTS = {
   JournalCheckout: "JournalCheckout",
   TransactionType: "OperationType",
 };
+
+export const ENDPOINTS_ERP = {
+  deliveryForm: "delivery-form",
+  declaredDeliveryForm: "d-delivery-form",
+  unDeclaredDeliveryForm: "n-delivery-form",
+  invoice: "invoice",
+};

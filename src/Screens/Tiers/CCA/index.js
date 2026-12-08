@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { useRecoilState } from "recoil";
-import { Button, Input, Modal } from "rsuite";
+import { Button, Input, Modal, Notification, toaster } from "rsuite";
 import Pagination from "rsuite/Pagination";
 import Swal from "sweetalert2";
 import { APi } from "../../../Api/";
@@ -14,6 +14,7 @@ import { Tier } from "../../../Models/TiersModels";
 import AddEdit from "./AddEdit.component";
 import UserModel from "../../../Models/UserModel";
 import Label from "../../../Components/Label";
+import Translation from "../../../translation/translation";
 export default function CCA(props) {
   // STATE
   const [data, setdata] = useState([]);
@@ -81,11 +82,23 @@ export default function CCA(props) {
               timer: 1500,
             });
           })
-          .catch((e) => {
-            setError(e.Message);
+          .catch((error) => {
+            setError(error.Message);
             setstate((prev) => {
               return { ...prev, loading: false };
             });
+            toaster.push(
+              <Notification
+                type="error"
+                header={Translation.errorHeader}
+                closable
+              >
+                {error?.response?.data?.title ||
+                  error?.response?.data?.message ||
+                  Translation.error}
+              </Notification>,
+              { placement: "topEnd" }
+            );
           });
       } else {
         APi.createAPIEndpoint(APi.ENDPOINTS.CCA)
@@ -104,11 +117,23 @@ export default function CCA(props) {
               return { ...prev, open: false, loading: false };
             });
           })
-          .catch((e) => {
-            setError(e.Message);
+          .catch((error) => {
+            setError(error.Message);
             setstate((prev) => {
               return { ...prev, loading: false };
             });
+            toaster.push(
+              <Notification
+                type="error"
+                header={Translation.errorHeader}
+                closable
+              >
+                {error?.response?.data?.title ||
+                  error?.response?.data?.message ||
+                  Translation.error}
+              </Notification>,
+              { placement: "topEnd" }
+            );
           });
       }
     }
@@ -116,12 +141,21 @@ export default function CCA(props) {
   const deleteAction = (id) => {
     APi.createAPIEndpoint(APi.ENDPOINTS.CCA)
       .delete(id)
-
       .then((res) => {
         fetch();
         Swal.fire("Supprimé !", "", "success");
       })
-      .catch((e) => setError(e.Message));
+      .catch((error) => {
+        toaster.push(
+          <Notification type="error" header={Translation.errorHeader} closable>
+            {error?.response?.data?.title ||
+              error?.response?.data?.message ||
+              Translation.error}
+          </Notification>,
+          { placement: "topEnd" }
+        );
+        setError(error.Message);
+      });
   };
   const getBYId = (id) => {
     setError("");
@@ -279,12 +313,12 @@ export default function CCA(props) {
               <Label required>Nouveau Mot de passe :</Label>
               <Input
                 name="password"
+                type="password"
                 onChange={(password) => {
                   setuserModel((prev) => {
                     return { ...prev, password };
                   });
                 }}
-                autoComplete="off"
               />
               <div style={{ fontSize: "13px", color: "#aaa" }}>
                 <li>

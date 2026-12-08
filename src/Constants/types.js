@@ -35,6 +35,7 @@ export const ticketType2 = [
   { label: "CANX", value: "CANX" },
 ];
 export const dateTypes = [
+  { label: "Tout", value: null },
   { label: "Aujourd'hui", value: 1 },
   { label: "Hier", value: 2 },
   // { label: "Cette semaine", value: 3 },
@@ -157,10 +158,29 @@ export const roomTypes = [
   { label: "Chambre Familiale", value: "Chambre Familiale" },
   { label: "Suite", value: "Suite" },
 ];
+
 export const AuthorizationStatus = [
   { label: "Tout", value: 0 },
   { label: "Autorisation Directe", value: 1 },
   { label: "En Attente", value: 2 },
   { label: "Autorisé", value: 3 },
   { label: "Non Autorisé", value: 4 },
+];
+
+export const TypePaiment = [
+  { label: "Espèce", value: 0 },
+  { label: "Chèque", value: 1 },
+  { label: "Autres", value: 2 },
+];
+
+export const TypeClient = [
+  { label: "B2C", value: 0 },
+  { label: "B2B", value: 1 },
+  { label: "RABATTEUR", value: 2 },
+];
+
+export const StatusPaiment = [
+  { label: "TOUT", value: null },
+  { label: "Partiellement payé", value: 0 },
+  { label: "Payé", value: 1 },
 ];
